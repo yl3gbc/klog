@@ -26,7 +26,7 @@
  *                                                                           *
  *****************************************************************************/
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 //#include "../utilities.h"
 
 
@@ -36,7 +36,7 @@ class AdifLoTWExportWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit AdifLoTWExportWidget(DataProxy_SQLite *dp, const QString &_parentFunction, QWidget *parent = nullptr);
+    explicit AdifLoTWExportWidget(DataProxy_DuckDB *dp, const QString &_parentFunction, QWidget *parent = nullptr);
     ~AdifLoTWExportWidget();
     void setExportMode(const ExportMode _EMode);
     void setLogNumber(const int _logN);
@@ -74,7 +74,7 @@ private:
     QString getCallOnOK();
     // qString getGridOnOK();
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     QComboBox *stationCallsignComboBox, *myGridSquareComboBox;
     QDateEdit *startDate, *endDate;

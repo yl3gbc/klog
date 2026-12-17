@@ -36,7 +36,7 @@
 #include <QHttpMultiPart>
 #include <QHttpPart>
 #include "../utilities.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../widgets/onlinemessagewidget.h"
 
 // https://www.qrz.com/XML/current_spec.html
@@ -47,7 +47,7 @@ class eLogQrzLog : public QObject {
     Q_OBJECT
 
 public:
-    explicit eLogQrzLog(DataProxy_SQLite *dp, const QString &_parentFunction, const QString &_klogVersion);
+    explicit eLogQrzLog(DataProxy_DuckDB *dp, const QString &_parentFunction, const QString &_klogVersion);
     ~eLogQrzLog();
     void login();
     void setUser(const QString &_user);
@@ -101,7 +101,7 @@ private:
     QString sessionkey, logbookkey;
     QString user, pass;
     QString klogVersion;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     QNetworkAccessManager *manager;
     QNetworkAccessManager *managerLog;
     int currentQSO;

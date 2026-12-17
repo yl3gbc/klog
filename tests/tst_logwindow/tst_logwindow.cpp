@@ -29,7 +29,7 @@
 #include "../../src/awards.h"
 #include "../../src/callsign.h"
 //#include "../../src/database/db_adif_primary_subdvisions_data.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/awarddxmarathon.h"
 #include "../../src/logwindow.h"
 #include "../../src/logmodel.h"
@@ -54,14 +54,14 @@ private slots:
 private:
     LogWindow *logWindow;       // Instance of LogWindow to test
     Awards *awards;         // Mock Awards object
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     World *world;
 };
 
 // Initializes resources before tests
 void tst_LogWindow::initTestCase()
 {
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO);
     world = new World(dataProxy, Q_FUNC_INFO);
     awards = new Awards(dataProxy, world, nullptr); // Mock Awards object
     logWindow = new LogWindow(awards);     // Initialize LogWindow

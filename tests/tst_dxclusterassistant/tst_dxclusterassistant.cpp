@@ -40,7 +40,7 @@
 #include <QtTest>
 #include <QSignalSpy>
 #include "../../src/awards.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/dxcluster/dxassistantengine.h"
 #include "../../src/dxcluster/dxclusterassistant.h"
 #include "../../src/dxcluster/dxspot.h"
@@ -151,14 +151,14 @@ private:
                    const QString &_continent = "EU", int _mwRank = 0);
     int visibleRows() const;
 
-    DataProxy_SQLite  *dataProxy = nullptr;
+    DataProxy_DuckDB  *dataProxy = nullptr;
     World             *world     = nullptr;
     Awards            *awards    = nullptr;
     DXAssistantEngine *engine    = nullptr;
     DXClusterAssistant *widget   = nullptr;
     int band20 = -1;
     int band40 = -1;
-    const QString testDbPath = QDir::temp().filePath("klog_tst_dxclusterassistant.db");
+    const QString testDbPath = QDir::temp().filePath("klog_tst_dxclusterassistant.duckdb");
 };
 
 void tst_DXClusterAssistant::initTestCase()
@@ -166,7 +166,7 @@ void tst_DXClusterAssistant::initTestCase()
     if (QFile::exists(testDbPath))
         QFile::remove(testDbPath);
 
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, "1.5", testDbPath);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, "1.5", testDbPath);
     world     = new World(dataProxy, Q_FUNC_INFO);
     awards    = new Awards(dataProxy, world, nullptr);
     engine    = new DXAssistantEngine(awards, world, dataProxy, nullptr, "EU");

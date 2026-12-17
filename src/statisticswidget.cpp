@@ -26,7 +26,7 @@
 
 #include "statisticswidget.h"
 
-StatisticsWidget::StatisticsWidget(DataProxy_SQLite *dp, QWidget *parent): QWidget(parent)
+StatisticsWidget::StatisticsWidget(DataProxy_DuckDB *dp, QWidget *parent): QWidget(parent)
 {
     //qDebug() << Q_FUNC_INFO << "Start";
     dataProxy = dp;

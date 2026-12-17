@@ -65,7 +65,7 @@
 #include <QtTest>
 #include <QSignalSpy>
 #include "../../src/awards.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/dxcluster/dxcluster.h"
 #include "../../src/klogdefinitions.h"
 #include "../../src/world.h"
@@ -157,7 +157,7 @@ private:
     // band-show flags are true, which is the default).
     EntityStatus makeStatus(QSOStatus status) const;
 
-    DataProxy_SQLite *dataProxy = nullptr;
+    DataProxy_DuckDB *dataProxy = nullptr;
     World            *world     = nullptr;
     Awards           *awards    = nullptr;
     DXClusterWidget  *widget    = nullptr;
@@ -174,7 +174,7 @@ void tst_DXCluster::initTestCase()
     // The tests that exercise checkIfNeedsToBePrinted() only rely on the
     // filter-flag members (showconfirmed, showworked, …) and do not reach any
     // SQL path when bandId == -1 and all band-show flags are true (default).
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO);
     world     = new World(dataProxy, Q_FUNC_INFO);
     awards    = new Awards(dataProxy, world, nullptr);
     widget    = new DXClusterWidget(awards, world);

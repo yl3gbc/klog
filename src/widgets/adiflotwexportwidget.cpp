@@ -30,7 +30,7 @@
 #include "../locator.h"
 
 
-AdifLoTWExportWidget::AdifLoTWExportWidget(DataProxy_SQLite *dp, const QString &_parentFunction, QWidget *parent) : QWidget(parent)
+AdifLoTWExportWidget::AdifLoTWExportWidget(DataProxy_DuckDB *dp, const QString &_parentFunction, QWidget *parent) : QWidget(parent)
 {
 #ifdef QT_DEBUG
   //qDebug() << ": " << _parentFunction;

@@ -28,7 +28,7 @@
 #include <QStringList>
 #include <QtTest>
 #include "../../src/database/datacache.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/inputwidgets/mainwindowinputothers.h"
 #include "../../src/world.h"
 
@@ -56,7 +56,7 @@ private slots:
 */
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     World *world;
     //Utilities *util;
 
@@ -66,7 +66,7 @@ private:
 tst_MainWindowInputOthers::tst_MainWindowInputOthers()
 {
    //qDebug() << Q_FUNC_INFO << " - Start";
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, "0.0");
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, "0.0");
     //util = new Utilities(Q_FUNC_INFO);
     world = new World(dataProxy, Q_FUNC_INFO);
 

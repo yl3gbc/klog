@@ -30,7 +30,7 @@
 #include "mainwindowinputqsl.h"
 #include "../adif.h"
 
-MainWindowInputQSL::MainWindowInputQSL(DataProxy_SQLite *dp, QWidget *parent) :
+MainWindowInputQSL::MainWindowInputQSL(DataProxy_DuckDB *dp, QWidget *parent) :
     QWidget(parent)
 {
        //qDebug() << "MainWindowInputQSL::MainWindowInputQSL"  ;

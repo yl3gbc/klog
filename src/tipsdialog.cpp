@@ -145,7 +145,7 @@ void TipsDialog::setTip(const int _t)
         description = tr("<b>Tip #4:</b><br>Do you know...<br>You can enter a '*' in the search box, in the search window to search for all the QSOs done with one specific station callsign?");
     break;
     case 5:
-        description = tr("<b>Tip #5:</b><br>Do you know...<br>You can find the file containing all your log and other information in the logbook.dat "
+        description = tr("<b>Tip #5:</b><br>Do you know...<br>You can find the file containing all your log and other information in the logbook.duckdb "
                          "file and the klogrc file, containing the KLog config file in the KLog folder by opening the"
                          " <a href=\"#FileOpenKLogFolder\">File->KLog folder</a> menu?");
     break;

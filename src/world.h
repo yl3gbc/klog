@@ -39,7 +39,7 @@
 #include <QtDebug>
 
 #include "locator.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "utilities.h"
 //#include "klogdefinitions.h"
 //#include "awards.h"
@@ -60,9 +60,9 @@ class World : public QObject
     friend class tst_World;
 
 public:            
-    World(DataProxy_SQLite *dp, const QString &_parentFunction);
-    //World(DataProxy_SQLite *dp, const QString &_klogDir, const QString &_parentFunction);
-    //World(DataProxy_SQLite *dp, const QString &_klogVer, const QString &_parentFunction);
+    World(DataProxy_DuckDB *dp, const QString &_parentFunction);
+    //World(DataProxy_DuckDB *dp, const QString &_klogDir, const QString &_parentFunction);
+    //World(DataProxy_DuckDB *dp, const QString &_klogVer, const QString &_parentFunction);
 
     ~World();
     bool create(const QString &_worldFile);
@@ -153,7 +153,7 @@ private:
     int nullValue;
 
     Locator *locator;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     QHash<QString, int> worldPrefixes;
     QStringList specialCalls, longPrefixes;

@@ -31,7 +31,7 @@
 #include <QtCharts>
 #include <QtDebug>
 #include <QTableWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../qso.h"
 #include "../utilities.h"
 #include "../charts/statsgeneralchartwidget.h"
@@ -41,7 +41,7 @@ class StatsGridsOnSatsWidget : public StatsGeneralChartWidget
     Q_OBJECT
 
 public:
-    StatsGridsOnSatsWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    StatsGridsOnSatsWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~StatsGridsOnSatsWidget();
     void prepareChart(const int _log=-1);
 
@@ -53,7 +53,7 @@ private slots:
 
 private:
     void createUI();
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     QTableWidget *tableWidget;
     Utilities *util;
     QCheckBox *confirmedOnlyCheckBox, *onlyLEOSatCheckBox;

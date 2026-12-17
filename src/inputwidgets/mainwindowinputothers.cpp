@@ -29,7 +29,7 @@
 #include "../adif.h"
 #include "../callsign.h"
 
-MainWindowInputOthers::MainWindowInputOthers(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent) :
+MainWindowInputOthers::MainWindowInputOthers(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent) :
     QWidget(parent)
 {
        //qDebug() << Q_FUNC_INFO;

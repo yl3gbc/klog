@@ -38,13 +38,14 @@
 #include <QInputDialog>
 #include <QProgressDialog>
 #include "queryexecutor.h"
+#include "duckdbdriver.h"
 #include "../utilities.h"
 #include "../frequency.h"
 #include "../global.h"
 #include "../klogdefinitions.h"
 
 class QSqlRelationalTableModel;
-const float DBVersionf = 0.031f; // This is the latest version of the DB.
+const float DBVersionf = 1.0f; // Version of the DuckDB logbook structure created by this KLogNG.
 
 class DataBase : public QObject
 {
@@ -96,17 +97,13 @@ public:
 
     bool unMarkAllQSO();
     bool updateIfNeeded();
-    void backupB4Update();
-    void logBackup();
     void compress();
 
     QMultiMap<QString, int> fillCountryCodes();
     bool updateTheEntityTableISONames();
-    bool updateTableLogs();
 
     //bool updateAwardWAZTable();
     int getNumberOfQsos(int _logNumber = -1);
-    int getLastInsertedQSO();
     void setLogLevel (const DebugLogLevel _b);
     bool populateTablePrimarySubdivisions();
     bool isTheDBCreated();
@@ -118,89 +115,45 @@ private:
     bool updateEntity (const QString &_codeString, const int _code);
     bool doesEntityTablehaveData();
     bool createDataBase();
-    bool setPragma();       // Defines the PRAGMA for the DB
+    bool createTableWithId(const QString &_table, const QString &_columns); // Table with an id taken from its own sequence
 
     bool isTheTableExisting(const QString &_tableName);
     bool hasTheTableData(const QString &_tableName);
-    bool requiresManualUpgrade();
-    bool updateToLatest();
-    bool updateTo003(); // Updates the DB to 0.0.3
-    bool updateTo004();
-    bool updateTo005();
-    bool updateTo006();
-    bool updateTo007();
-    bool updateTo008();
-    bool updateTo009(); // Updates DB and add the Satellite tables
-    bool updateTo010(); // Updates DB and recreates the supportedcontest table
-    bool updateTo011(); // Updates DB and recreates Satellite data
-    bool updateTo012(); // Updates the flags and so on.
-    bool updateTo013(); // Update the qsl_via_enumeration bug caused for calling the table just qsl_via
-    bool updateTo014(); // Update the Satellite DB
-    bool updateTo015(); // Adds the FT4 mode
-    bool updateTo016(); // Recreates the satellite table to add the QO-100
-    bool updateTo017(); // Merges the qso_date & time_on fields
-    bool updateTo018(); // Creates Subdivision
-    bool updateTo019(); // Adds FTS4 and FST4W modes and RS-44 satellite
-    //bool updateTo020(); // Adds Q65 mode
-    bool updateTo021(); // Adds 5M & 8M bands
-    bool updateTo022(); // Recovers the 020 that was not executed and adds the Q65 mode
-    bool updateTo023(); // Fixes the cabrillo fields in the table band
-    bool updateTo024(); // Fixes the entity table fixinf the DL id
-    bool updateTo025(); // Adds modes from ADIF 3.1.3
-    bool updateTo026(); // KLog-2.4: Recreates entity to make UTC a real & add new ADIF fields
-    bool updateTo027(); // KLog-2.4.2: Recreates entity to make UTC a real & add new ADIF fields
-    bool updateTo028(); // KLog-2.4.3: Adds FT2 submode
-    bool updateTo029(); // KLog-2.4.3: Populates log.submode, that was never written
-    bool updateTo030(); // Adds OFDM mode (RIBBIT_PIX, RIBBIT_SMS) and FREEDATA submode from ADIF 3.1.7
-    bool updateTo031(); // Fixes log's UNIQUE constraint to key on submode instead of modeid (issue #1119)
-
-    bool updateTableLog(const int _version);
     bool updateDBVersion(QString _softV, QString _dbV);
 
-    bool createTheModeQuickReference();
 
     //bool updateLog(); // Updates the log table
-    bool recreateTableLog();
-    bool createTableLog(bool temp = false); // false creates the production DB. True a temporal one.
+    bool createTableLog();
     bool createLogIndexes(); // Indexes bandid/modeid/submode/lognumber on the "log" table.
-    bool createTableLogs(const bool real=true); // real = true creates the production DB. False a temporal one.
-    bool createTableEntity(const bool NoTmp);
-    bool recreateTableEntity();
+    bool createTableLogs();
+    bool createTableEntity();
 
     //bool createTableClubLogStatus();
     //bool populateTableClubLogStatus();
 
-    bool createTableMode(const bool NoTmp);
-    bool populateTableMode(const bool NoTmp);
+    bool createTableMode();
+    bool populateTableMode();
     //bool populateTableModePSK(bool NoTmp);  //Refactored from populateTableMode
     //bool populateTableModeMFSK(bool NoTmp);
-    bool populateTableWithModes(const QStringList& submodes, const QString& mode, const QString &cabrillo, bool NoTmp); // General function for modes
-    bool updateTheModeTableAndSyncLog();
+    bool populateTableWithModes(const QStringList& submodes, const QString& mode, const QString &cabrillo); // General function for modes
 
-    bool createTableBand(const bool NoTmp);
-    bool populateTableBand(const bool NoTmp);
-    bool recreateTableBand();
-    bool syncLogQSOsOnBandTableChange();
+    bool createTableBand();
+    bool populateTableBand();
 
     //bool recreateTableDXCC();
     //bool createTableAwardDXCC();
     //bool recreateTableWAZ();
     //bool createTableAwardWAZ();
 
-    bool createTablePrimarySubdivisions(const bool NoTmp);
+    bool createTablePrimarySubdivisions();
 
-    bool recreateTablePrimarySubdivisions();
 
-    bool recreateSatelliteData();
-    bool createTableSatellites(const bool NoTmp);
-    bool populateTableSatellites(const bool NoTmp);
+    bool createTableSatellites();
+    bool populateTableSatellites();
 
-    bool recreatePropModes();
     bool createTablePropModes();
     bool populatePropagationModes();
 
-    bool recreateContestData();
-    bool recreateSupportedContest();
     bool createTableContest();
     bool createTableSupportedContest();
     bool populateContestData();
@@ -217,13 +170,9 @@ private:
     bool createTableQSL_Via_enumeration();
     bool populateTableQSL_Via_enumeration();
 
-    bool howManyQSOsInLog(const int i);
     //void showError();
 
     //bool moveFromModeIdToSubmodeId();
-    bool updateModeIdFromSubModeId();
-    bool updateBandIdTableLogToNewOnes();
-    bool confirmCancellation(QWidget *parent = nullptr);
 
     void queryErrorManagement(const QString &_functionFailed, const QString &errorCodeS, const QString &_nativeError, const QString &_failedQuery);
     void logEvent(const QString &_func, const QString &_msg, DebugLogLevel _level);

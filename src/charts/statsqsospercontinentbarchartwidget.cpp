@@ -26,7 +26,7 @@
 #include "statsqsospercontinentbarchartwidget.h"
 
 
-StatsQSOsPerContinentBarChartWidget::StatsQSOsPerContinentBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerContinentBarChartWidget::StatsQSOsPerContinentBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "StatsQSOsPerContinentBarChartWidget::StatsQSOsPerContinentBarChartWidget";
     Q_UNUSED(parent);

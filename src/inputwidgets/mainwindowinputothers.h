@@ -30,7 +30,7 @@
 //
 #include <QWidget>
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 #include "../klogdefinitions.h"
 #include "../world.h"
@@ -42,7 +42,7 @@ class MainWindowInputOthers : public QWidget
     friend class tst_MainWindowInputOthers;
 
 public:
-    MainWindowInputOthers(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent = nullptr);
+    MainWindowInputOthers(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent = nullptr);
     ~MainWindowInputOthers();
     void setDarkMode (const bool _dm);
     QSO getQSOData(QSO _qso);
@@ -127,7 +127,7 @@ private:
 
 
     Utilities *util;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     World *world;
     bool darkMode;
 

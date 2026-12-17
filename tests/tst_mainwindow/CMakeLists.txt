@@ -88,8 +88,10 @@ add_executable(tst_mainwindow
   ../../src/widgets/map/mapwindowwidget.cpp
   ../../src/widgets/map/mapwidget.cpp
   ../../src/mainwindow.cpp
-  ../../src/dataproxy_sqlite.cpp
+  ../../src/dataproxy_duckdb.cpp
   ../../src/database/database.cpp
+  ../../src/database/duckdbdriver.cpp
+  ../../src/profilemanager.cpp
   ../../src/database/datacache.cpp
   ../../src/database/queryexecutor.cpp
   ../../src/database/db_adif_primary_subdvisions_data.cpp
@@ -204,8 +206,10 @@ add_executable(tst_mainwindow
   ../../src/widgets/map/mapwidget.h
   ../../src/mainwindow.h
   ../../src/mainqsoentrywidget.h
-  ../../src/dataproxy_sqlite.h
+  ../../src/dataproxy_duckdb.h
   ../../src/database/database.h
+  ../../src/database/duckdbdriver.h
+  ../../src/profilemanager.h
   ../../src/database/datacache.h
   ../../src/database/queryexecutor.h
   ../../src/database/db_adif_primary_subdvisions_data.h
@@ -292,7 +296,7 @@ target_include_directories(tst_mainwindow PRIVATE
     ${CMAKE_BINARY_DIR}/src
 )
 
-target_link_libraries(tst_mainwindow PRIVATE ${_tst_libs})
+target_link_libraries(tst_mainwindow PRIVATE ${_tst_libs} KLogNG_DuckDB)
 
 # Register the test with CTest
 add_test(NAME tst_mainwindow COMMAND tst_mainwindow)

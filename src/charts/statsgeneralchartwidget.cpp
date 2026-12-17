@@ -32,7 +32,7 @@ StatsGeneralChartWidget::StatsGeneralChartWidget()
       //qDebug() << "StatsGeneralChartWidget::StatsGeneralChartWidget" ;
 }
 
-StatsGeneralChartWidget::StatsGeneralChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsGeneralChartWidget::StatsGeneralChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
     Q_UNUSED(parent);
     Q_UNUSED(dp);

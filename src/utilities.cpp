@@ -311,7 +311,7 @@ bool Utilities::trueOrFalse(const QString &_s)
     //return false;
 }
 
-QChar Utilities::boolToCharToSQLite(const bool _b)
+QChar Utilities::boolToCharToDB(const bool _b)
 {
     if (_b)
         return 'Y';
@@ -544,7 +544,7 @@ QString Utilities::getKLogDBFile()
     QSettings settings(getCfgFile (), QSettings::IniFormat);
     //qDebug() << Q_FUNC_INFO << " - CFG: " << getCfgFile();
     QString dbFile;
-    QString filename = "/logbook.dat";
+    QString filename = "/logbook.duckdb";
 
     if (!QFile::exists(getCfgFile ()))
         return getDBPath() + filename;
@@ -571,7 +571,7 @@ QString Utilities::getKLogDBFile()
 
 QString Utilities::getKLogDBBackupFile()
 {   // Returns the full path to the backup DB
-    return getDBPath() + "/" + QDateTime::currentDateTime().toString("yyyyMMdd-hhmmss") + "-backup-logbook.dat" ;
+    return getDBPath() + "/" + QDateTime::currentDateTime().toString("yyyyMMdd-hhmmss") + "-backup-logbook.duckdb" ;
 }
 
 QString Utilities::getCfgFile()
@@ -1252,29 +1252,29 @@ QString Utilities::getAValidCall (const QString &_wrongCall)
 
 }
 
-QString Utilities::getDateTimeSQLiteStringFromDateTime(const QDateTime &_d)
+QString Utilities::getDateTimeDBStringFromDateTime(const QDateTime &_d)
 {
     return QString(_d.toString("yyyy-MM-dd hh:mm:ss"));
 }
 
-QString Utilities::getDateSQLiteStringFromDate(const QDate &_d)
+QString Utilities::getDateDBStringFromDate(const QDate &_d)
 {
     return QString(_d.toString("yyyy-MM-dd"));
 }
 
 bool Utilities::isValidDateFromString(const QString &_s)
 {
-    return getDateFromSQliteString(_s).isValid();
+    return getDateFromDBString(_s).isValid();
 }
 
 bool Utilities::isValidTimeFromString(const QString &_s)
 {
-    return getDateTimeFromSQLiteString(_s).time().isValid();
+    return getDateTimeFromDBString(_s).time().isValid();
 }
 
 bool Utilities::isValidDateTimeFromString(const QString &_s)
 {
-    return getDateTimeFromSQLiteString(_s).isValid();
+    return getDateTimeFromDBString(_s).isValid();
 }
 
 bool Utilities::isValidDXCC(const int _d)
@@ -1298,7 +1298,7 @@ bool Utilities::isValidARRLSect(const QString &_s)
     return (ARRL_sects.contains (_s.toUpper ()));
 }
 
-QDateTime Utilities::getDateTimeFromSQLiteString(const QString &_s)
+QDateTime Utilities::getDateTimeFromDBString(const QString &_s)
 {
     QDateTime dt = QDateTime::fromString(_s, "yyyy-MM-dd hh:mm:ss");
     if (dt.isValid())
@@ -1306,7 +1306,7 @@ QDateTime Utilities::getDateTimeFromSQLiteString(const QString &_s)
     return QDateTime(dt.date(), dt.time(), QTimeZone::UTC);
 }
 
-QTime Utilities::getTimeFromSQLiteString(const QString &_s)
+QTime Utilities::getTimeFromDBString(const QString &_s)
 {
     if (_s.length()==5)
     {
@@ -1318,13 +1318,13 @@ QTime Utilities::getTimeFromSQLiteString(const QString &_s)
     }
 }
 
-QDate Utilities::getDateFromSQliteString(const QString &_s)
+QDate Utilities::getDateFromDBString(const QString &_s)
 {
     //It may receive "just" a date or a "date time".
 
-    if (getDateTimeFromSQLiteString(_s).isValid()) // if we have received a full date time
+    if (getDateTimeFromDBString(_s).isValid()) // if we have received a full date time
     {
-        return (getDateTimeFromSQLiteString(_s)).date();
+        return (getDateTimeFromDBString(_s)).date();
     }
     else // If we have received "just a date" or an error
     {

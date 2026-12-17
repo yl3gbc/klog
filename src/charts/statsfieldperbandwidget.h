@@ -31,7 +31,7 @@
 #include <QtCharts>
 #include <QtDebug>
 #include <QTableWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../qso.h"
 #include "../utilities.h"
 #include "../charts/statsgeneralchartwidget.h"
@@ -44,7 +44,7 @@ class StatsFieldPerBandWidget : public StatsGeneralChartWidget
     Q_OBJECT
 
 public:
-    StatsFieldPerBandWidget(DataProxy_SQLite *dp, ValidFieldsForStats _field, QWidget *parent = nullptr);
+    StatsFieldPerBandWidget(DataProxy_DuckDB *dp, ValidFieldsForStats _field, QWidget *parent = nullptr);
     ~StatsFieldPerBandWidget();
     void prepareChart(const int _log=-1);
 
@@ -56,7 +56,7 @@ private slots:
 
 private:
     void createUI();
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     QTableWidget *tableWidget;
     Utilities *util;
 

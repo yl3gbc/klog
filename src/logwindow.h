@@ -38,7 +38,7 @@
 #include <QDesktopServices>
 #include <QTimer>
 #include <QPersistentModelIndex>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "logmodel.h"
 #include "awards.h"
 #include "utilities.h"
@@ -52,7 +52,7 @@ class LogModeDelegate : public QSqlRelationalDelegate
     Q_OBJECT
 
 public:
-    explicit LogModeDelegate(DataProxy_SQLite *_dataProxy, QObject *parent = nullptr);
+    explicit LogModeDelegate(DataProxy_DuckDB *_dataProxy, QObject *parent = nullptr);
     void setActiveSubModes(const QStringList &_subModes);
 
     QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
@@ -65,7 +65,7 @@ private:
     QStringList activeParentModes() const;
     QStringList comboItemsFor(const QModelIndex &index, const QStringList &_baseItems) const;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     QStringList activeSubModes;
     mutable int m_modeIdColumn = -1;
     mutable int m_subModeColumn = -1;
@@ -159,7 +159,7 @@ private:
     QStringList getOrderedVisibleHeaders() const;
 
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     LogModel *logModel;
     // qItemSelectionModel *selectionModel;
     Awards *awards;

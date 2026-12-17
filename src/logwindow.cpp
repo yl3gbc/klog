@@ -28,7 +28,7 @@
 #include <QElapsedTimer>
 #include <QComboBox>
 
-LogModeDelegate::LogModeDelegate(DataProxy_SQLite *_dataProxy, QObject *parent)
+LogModeDelegate::LogModeDelegate(DataProxy_DuckDB *_dataProxy, QObject *parent)
     : QSqlRelationalDelegate(parent), dataProxy(_dataProxy)
 {
 }

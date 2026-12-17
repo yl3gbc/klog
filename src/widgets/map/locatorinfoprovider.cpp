@@ -31,7 +31,7 @@ LocatorInfoProvider::LocatorInfoProvider(QObject *parent)
 {
 }
 
-void LocatorInfoProvider::setDataProxy(DataProxy_SQLite *dp)
+void LocatorInfoProvider::setDataProxy(DataProxy_DuckDB *dp)
 {
     dataProxy = dp;
 }

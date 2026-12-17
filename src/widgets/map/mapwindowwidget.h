@@ -33,7 +33,7 @@
 #include "mapwidget.h"
 #include "locatorinfoprovider.h"
 #include "../../klogdefinitions.h"
-#include "../../dataproxy_sqlite.h"
+#include "../../dataproxy_duckdb.h"
 #include "../../locator.h"
 #include "../../klogcolors.h"
 
@@ -42,7 +42,7 @@ class MapWindowWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit MapWindowWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MapWindowWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MapWindowWidget();
     void init();
     void setBands(QStringList _bands);
@@ -82,7 +82,7 @@ private:
     KLOG_DEPRECATED QString getShortLocators (const int _length);
     QString getPropModeFromComboBox();
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     MapWidget *mapWidget;
     LocatorInfoProvider *locatorInfo;
     QComboBox *propComboBox, *bandComboBox, *modeComboBox, *satNameComboBox;

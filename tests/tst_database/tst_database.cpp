@@ -30,7 +30,7 @@
 #include "../../src/database/datacache.h"
 #include "../../src/database/db_adif_primary_subdvisions_data.h"
 #include "../../src/database/queryexecutor.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/qso.h"
 #include "../../src/utilities.h"
 #include "../../src/world.h"
@@ -134,7 +134,7 @@ void tst_DataBase::test_CreateDB()
     //qDebug() << Q_FUNC_INFO << "003";
     QCOMPARE( file.exists(), true); // Check if the CTYDAT file is available
     //qDebug() << Q_FUNC_INFO << "003";
-    DataProxy_SQLite dataProxy(Q_FUNC_INFO, version);
+    DataProxy_DuckDB dataProxy(Q_FUNC_INFO, version);
     //qDebug() << Q_FUNC_INFO << "004";
     World world(&dataProxy, Q_FUNC_INFO);
     //qDebug() << Q_FUNC_INFO << "005";

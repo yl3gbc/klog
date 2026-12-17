@@ -26,7 +26,7 @@
 
 #include "statsqsosperhourbarchartwidget.h"
 
-StatsQSOsPerHourBarChartWidget::StatsQSOsPerHourBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerHourBarChartWidget::StatsQSOsPerHourBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
     Q_UNUSED(parent);
 #ifdef QT_DEBUG

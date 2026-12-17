@@ -26,7 +26,7 @@
 
 #include "../setuppages/setuppagebandmode.h"
 
-SetupPageBandMode::SetupPageBandMode(DataProxy_SQLite *dp, QWidget *parent) : QWidget(parent)
+SetupPageBandMode::SetupPageBandMode(DataProxy_DuckDB *dp, QWidget *parent) : QWidget(parent)
 {
        //qDebug() << "SetupPageBandMode::SetupPageBandMode"  ;
     dataProxy = dp;

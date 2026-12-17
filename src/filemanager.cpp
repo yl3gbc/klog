@@ -30,7 +30,7 @@
 
 
 
-FileManager::FileManager(DataProxy_SQLite *dp, World *injectedWorld)
+FileManager::FileManager(DataProxy_DuckDB *dp, World *injectedWorld)
 //FileManager::FileManager(const QString &_klogDir, const QString &_softVersion, DataBase _db)
 {
      //qDebug() << Q_FUNC_INFO << " -3: Dir(2)" << _klogDir;
@@ -1303,14 +1303,14 @@ void FileManager::initializeSwitchHash() {
 
 bool FileManager::getStationCallsignFromUser(const QString &_qrzDX, const QDate &_dt)
 {
-    //qDebug() << "FileManager::getStationCallsignFromUser: " << _qrzDX << "/" << util->getDateSQLiteStringFromDate(_dt) << "-";
+    //qDebug() << "FileManager::getStationCallsignFromUser: " << _qrzDX << "/" << util->getDateDBStringFromDate(_dt) << "-";
     bool ok;
     QString text;
     QString aux;
     QString _date = QString();
     if (_dt.isValid())
     {
-        _date = ", on "+  util->getDateSQLiteStringFromDate(_dt) ;
+        _date = ", on "+  util->getDateDBStringFromDate(_dt) ;
     }
     Callsign callsign(_qrzDX);
     if (callsign.isValid())
@@ -1714,7 +1714,7 @@ bool FileManager::askUserToAddThisQSOToLog(const QString &_call, const QDateTime
 {
     Q_UNUSED(_freq);
     //qDebug() << Q_FUNC_INFO << " - " << _call;
-    QString qsoData = QString(tr("<ul><li>Date/Time:</i> %1</li><li>Callsign: %2</li><li>Band: %3</li><li>Mode: %4</li></ul>")).arg(util->getDateTimeSQLiteStringFromDateTime(_datetime), _call, _band, _mode);
+    QString qsoData = QString(tr("<ul><li>Date/Time:</i> %1</li><li>Callsign: %2</li><li>Band: %3</li><li>Mode: %4</li></ul>")).arg(util->getDateTimeDBStringFromDateTime(_datetime), _call, _band, _mode);
     QMessageBox msgBox;
     msgBox.setTextFormat(Qt::RichText);
     msgBox.setIcon(QMessageBox::Warning);

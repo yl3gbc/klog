@@ -30,7 +30,7 @@
 #include <QtWidgets>
 #include "../world.h"
 #include "../locator.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 
 
@@ -38,7 +38,7 @@ class SetupPageUserDataPage : public QWidget {
     Q_OBJECT
 
 public:
-    SetupPageUserDataPage(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent=nullptr);
+    SetupPageUserDataPage(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent=nullptr);
     ~SetupPageUserDataPage();
     void setPrefixes();
 
@@ -158,7 +158,7 @@ private:
 
     Locator *locator;
     World *world;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     //bool operatorsOK;
     bool mainCallOK;

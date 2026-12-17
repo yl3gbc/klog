@@ -23,8 +23,10 @@ add_executable(tst_dxcluster
     ../../src/database/datacache.cpp
     ../../src/database/db_adif_primary_subdvisions_data.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/queryexecutor.cpp
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/dxcluster/dxcluster.cpp
     ../../src/dxcluster/dxspot.cpp
     ../../src/filemanager.cpp
@@ -41,8 +43,10 @@ add_executable(tst_dxcluster
     ../../src/database/datacache.h
     ../../src/database/db_adif_primary_subdvisions_data.h
     ../../src/database/database.h
+    ../../src/database/duckdbdriver.h
+    ../../src/profilemanager.h
     ../../src/database/queryexecutor.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/dxcluster/dxcluster.h
     ../../src/dxcluster/dxspot.h
     ../../src/filemanager.h
@@ -55,6 +59,7 @@ add_executable(tst_dxcluster
 )
 
 target_link_libraries(tst_dxcluster
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Network
     Qt6::Sql

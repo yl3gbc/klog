@@ -42,7 +42,7 @@ class TipsDialog;
 #include "world.h"
 #include "filemanager.h"
 //#include "fileawardmanager.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 //#include "locator.h"
 #include "dxcluster/dxcluster.h"
 #include "dxcluster/dxspot.h"
@@ -139,7 +139,7 @@ class MainWindow : public  QMainWindow
     friend class tst_MainWindow;
 
 public:
-    MainWindow(DataProxy_SQLite *dp, World *injectedWorld);
+    MainWindow(DataProxy_DuckDB *dp, World *injectedWorld);
     ~MainWindow();
     void checkIfNewVersion();
     void recommendBackupIfNeeded();
@@ -784,7 +784,7 @@ private:
     // qString contestMode;
     //Contest *contest;
     // Contest
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     SoftwareUpdate *softUpdate;
     bool callingUpdate;

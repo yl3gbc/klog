@@ -31,7 +31,7 @@
 #include <QWidget>
 #include <QtWidgets>
 #include <QWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 #include "../qso.h"
 
@@ -40,7 +40,7 @@ class MainWindowInputEQSL : public QWidget
     Q_OBJECT
 
 public:
-    explicit MainWindowInputEQSL(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainWindowInputEQSL(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainWindowInputEQSL();
 
     //void setData(const QString &_comment);
@@ -98,7 +98,7 @@ private:
     QDateEdit *eqslSentQDateEdit, *eqslRecQDateEdit, *lotwSentQDateEdit, *lotwRecQDateEdit, *clublogQDateEdit,  *qrzcomQDateEdit;
 
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
 
     QStringList qslSentStatusList, qslRcvdStatusList, clubLogStatusList;

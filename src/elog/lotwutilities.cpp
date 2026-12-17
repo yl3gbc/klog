@@ -32,7 +32,7 @@
 #include <QFile>
 //#include <QDebug>
 
-LoTWUtilities::LoTWUtilities(const QString &_klogDir, const QString &_klogVersion, const QString &_parentFunction, DataProxy_SQLite *dp)
+LoTWUtilities::LoTWUtilities(const QString &_klogDir, const QString &_klogVersion, const QString &_parentFunction, DataProxy_DuckDB *dp)
 {
     Q_UNUSED(_parentFunction);
 #ifdef QT_DEBUG

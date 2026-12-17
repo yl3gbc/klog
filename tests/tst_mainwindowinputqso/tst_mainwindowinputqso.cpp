@@ -27,7 +27,7 @@
 
 #include <QtTest>
 #include "../../src/inputwidgets/mainwindowinputqso.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/utilities.h"
 #include "../../src/locator.h"
 #include "../../src/qso.h"
@@ -59,7 +59,7 @@ private slots:
 */
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     MainWindowInputQSO *mainWindowInputQSO;
 };
@@ -67,7 +67,7 @@ private:
 tst_MainWindowInputQSO::tst_MainWindowInputQSO()
 {
     //qDebug() << Q_FUNC_INFO << " - Start";
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO);
     mainWindowInputQSO = new MainWindowInputQSO(dataProxy);
     util = new Utilities(Q_FUNC_INFO);
 }

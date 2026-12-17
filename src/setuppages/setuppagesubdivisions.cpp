@@ -29,7 +29,7 @@
 #include "setuppagesubdivisions.h"
 
 
-SetupPageSubdivisions::SetupPageSubdivisions(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent) : QWidget(parent){
+SetupPageSubdivisions::SetupPageSubdivisions(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent) : QWidget(parent){
        //qDebug() << "SetupPageSubdivisions::SetupPageSubdivisions";
     dataProxy = dp;
     fileAwardManager = new FileAwardManager(dataProxy, injectedWorld, Q_FUNC_INFO);

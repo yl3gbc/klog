@@ -144,7 +144,7 @@ void SetupPageMisc::createUI()
     completeWithPreviousCheckBox->setToolTip(tr("Complete the current QSO with previous QSO data."));
     useDxMarathonCheckBox->setToolTip(tr("Select if you want to manage DX-Marathon."));
     defaultFileNameLineEdit->setToolTip(tr("This is the default file where ADIF data will be saved."));
-    dbPathLineEdit->setToolTip(tr("This is the directory where the database (logbook.dat) will be saved."));
+    dbPathLineEdit->setToolTip(tr("This is the directory where the database (logbook.duckdb) will be saved."));
     fileNameButton->setToolTip(tr("Click to change the default ADIF file."));
     dbPushButton->setToolTip(tr("Click to change the path of the database."));
     moveDBPushButton->setToolTip(tr("Click to move the DB to the new directory."));
@@ -485,13 +485,13 @@ void SetupPageMisc::slotDBLineEditChanged()
 
    if ( QFile::exists(aux) )
    {
-       dbPathLineEdit->setToolTip(tr("This is the directory where DB (logbook.dat) will be saved."));
+       dbPathLineEdit->setToolTip(tr("This is the directory where DB (logbook.duckdb) will be saved."));
        dbPathLineEdit->setPalette(palRight);
        dbDirNew = aux;
    }
    else
    {
-        dbPathLineEdit->setToolTip(tr("Please specify an existing directory where the database (logbook.dat) will be saved."));
+        dbPathLineEdit->setToolTip(tr("Please specify an existing directory where the database (logbook.duckdb) will be saved."));
         dbPathLineEdit->setPalette(palWrong);
    }
 
@@ -509,8 +509,8 @@ void SetupPageMisc::slotDBLineEditChanged()
 
 void SetupPageMisc::slotMoveDBButtonClicked()
 {
-    QString source = dbDirCurrent + "/logbook.dat";
-    QString target = dbDirNew + "/logbook.dat";
+    QString source = dbDirCurrent + "/logbook.duckdb";
+    QString target = dbDirNew + "/logbook.duckdb";
     QMessageBox msgBox(this);
     msgBox.setWindowTitle(tr("KLog - Move DB"));
 

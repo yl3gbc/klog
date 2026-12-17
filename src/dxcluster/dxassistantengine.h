@@ -41,7 +41,7 @@
 
 class Awards;
 class World;
-class DataProxy_SQLite;
+class DataProxy_DuckDB;
 class ClubLogMostWanted;
 
 class DXAssistantEngine : public QObject
@@ -74,7 +74,7 @@ public:
     static constexpr bool DX_ASSISTANT_CHECK_MODE      = true;
 
     explicit DXAssistantEngine(Awards *awards, World *world,
-                               DataProxy_SQLite *dataProxy,
+                               DataProxy_DuckDB *dataProxy,
                                ClubLogMostWanted *mostWanted,
                                const QString &userContinent,
                                QObject *parent = nullptr);
@@ -124,7 +124,7 @@ private:
 
     Awards *awards;
     World *world;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     ClubLogMostWanted *mostWanted;
     QString userContinent;
     int userDXCC = -1;

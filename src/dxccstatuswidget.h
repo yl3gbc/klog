@@ -31,7 +31,7 @@
 //#include <QTableView>
 #include "awards.h"
 #include "world.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "locator.h"
 #include "klogdefinitions.h"
 
@@ -43,7 +43,7 @@ class DXCCStatusWidget : public QWidget
     Q_OBJECT
 public:
     explicit DXCCStatusWidget(Awards *awards, World *injectedWorld, QWidget *parent = nullptr);
-    //explicit DXCCStatusWidget(DataProxy_SQLite *dp, const QString &_parentFunction, Awards &awards, QWidget *parent = nullptr);
+    //explicit DXCCStatusWidget(DataProxy_DuckDB *dp, const QString &_parentFunction, Awards &awards, QWidget *parent = nullptr);
     ~DXCCStatusWidget();
 
     void update();
@@ -92,7 +92,7 @@ private:
     QTableWidget *dxccView;
     Awards *awards;         // Reference to the Awards instance
     World *world;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Locator *locator;
 
 

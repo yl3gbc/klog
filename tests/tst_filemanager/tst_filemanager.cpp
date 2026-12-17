@@ -31,7 +31,7 @@
 #include "../../src/awards.h"
 #include "../../src/callsign.h"
 #include "../../src/database/database.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/filemanager.h"
 #include "../../src/utilities.h"
 #include "../../src/qso.h"
@@ -56,7 +56,7 @@ private slots:
 
 private:
     QString createADIFFile();
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     FileManager *fileManager;
     World *world;
     Utilities *util;
@@ -69,7 +69,7 @@ tst_FileManager::tst_FileManager()
     : dataProxy(nullptr), fileManager(nullptr), world(nullptr), util(nullptr)
 {
     version = "1.5";
-    testDbPath = QDir::tempPath() + "/tst_filemanager_logbook.dat";
+    testDbPath = QDir::tempPath() + "/tst_filemanager_logbook.duckdb";
 }
 
 tst_FileManager::~tst_FileManager(){}
@@ -83,7 +83,7 @@ void tst_FileManager::initTestCase()
         QFile::remove(testDbPath);
 
     // Use a dedicated temp DB — never touches the real user database
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, version, testDbPath);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, version, testDbPath);
     QVERIFY2(dataProxy != nullptr, "DataProxy could not be created");
 
     // Create log #1 so ADIF import has a valid target log
@@ -165,7 +165,7 @@ void tst_FileManager::test_ADIF_Import_setsCorrectLogNumber()
     QVERIFY2(qsosAfter > qsosBefore, "No QSOs were added to log #1 after import");
 
     // The imported QSO must carry lognumber == 1, never -1 (regression #903)
-    int lastId = dataProxy->getLastInsertedQSO();
+    int lastId = dataProxy->getLastQSOid();
     QVERIFY2(lastId > 0, "Could not get last inserted QSO id");
 
     QSO importedQso = dataProxy->fromDB(lastId);
@@ -218,7 +218,7 @@ void tst_FileManager::test_ADIF_Import_noLogsExist_returnsError()
 {
     // Create a second DataProxy/FileManager pointing to a fresh empty DB
     Utilities tmpUtil(Q_FUNC_INFO);
-    QString emptyDbPath = QDir::tempPath() + "/tst_fm_empty_logbook.dat";
+    QString emptyDbPath = QDir::tempPath() + "/tst_fm_empty_logbook.duckdb";
     if (QFile::exists(emptyDbPath))
         QFile::remove(emptyDbPath);
 
@@ -231,7 +231,7 @@ void tst_FileManager::test_ADIF_Import_noLogsExist_returnsError()
         s.endGroup();
     }
 
-    // We cannot easily inject a different path into DataProxy_SQLite without
+    // We cannot easily inject a different path into DataProxy_DuckDB without
     // changing its API, so we verify the behaviour at the unit level:
     // getMaxLogNumber() on a db with no logs must return <=0, which triggers
     // the -3 return path inside adifReadLog.

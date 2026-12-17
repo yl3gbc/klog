@@ -27,7 +27,9 @@ add_executable(tst_logwindow
     ../../src/database/db_adif_primary_subdvisions_data.cpp
     ../../src/frequency.cpp
     ../../src/database/database.cpp
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/filemanager.cpp
     ../../src/locator.cpp
     ../../src/logmodel.cpp
@@ -45,8 +47,10 @@ add_executable(tst_logwindow
     ../../src/database/db_adif_primary_subdvisions_data.h
     ../../src/frequency.h
     ../../src/database/database.h
+    ../../src/database/duckdbdriver.h
+    ../../src/profilemanager.h
     ../../src/database/datacache.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/filemanager.h
     ../../src/locator.h
     ../../src/logmodel.h
@@ -61,6 +65,7 @@ set(CMAKE_AUTOMOC ON)
 
 # Link with Qt6 Core and Test
 target_link_libraries(tst_logwindow
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Concurrent
     Qt6::Test

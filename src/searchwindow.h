@@ -36,7 +36,7 @@
 #include <QSqlRecord>
 #include <QSqlRelationalDelegate>
 #include <QDesktopServices>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "searchmodel.h"
 #include "awards.h"
 //#include "elogclublog.h"
@@ -126,7 +126,7 @@ private:
     //void colorTheList();
 
     bool qslingNeeded;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     std::unique_ptr<SearchModel> searchModel;        // Defined like this to send the same award instance
 
     Awards *awards;             // Reference to the Awards instance

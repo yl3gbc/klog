@@ -26,7 +26,7 @@
 
 #include "statssentconfirmedpiechartwidget.h"
 
-StatsSentConfirmedPieChartWidget::StatsSentConfirmedPieChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsSentConfirmedPieChartWidget::StatsSentConfirmedPieChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "StatsSentConfirmedPieChartWidget::StatsSentConfirmedPieChartWidget";
     Q_UNUSED(parent);

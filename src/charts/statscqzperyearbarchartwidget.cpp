@@ -26,7 +26,7 @@
 
 #include "statscqzperyearbarchartwidget.h"
 
-StatsCQZPerYearBarChartWidget::StatsCQZPerYearBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsCQZPerYearBarChartWidget::StatsCQZPerYearBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "StatsCQZPerYearBarChartWidget::StatsCQZPerYearBarChartWidget";
     Q_UNUSED(parent);

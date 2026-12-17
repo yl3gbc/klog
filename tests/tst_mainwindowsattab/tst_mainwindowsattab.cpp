@@ -27,7 +27,7 @@
 
 #include <QtTest>
 #include "../../src/database/database.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/frequency.h"
 #include "../../src/inputwidgets/mainwindowsattab.h"
 #include "../../src/klogdefinitions.h"
@@ -50,13 +50,13 @@ private slots:
     void test_SetQSOData();
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     MainWindowSatTab *mainWindowSattab;
 };
 
 tst_MainQSOEntryWidget::tst_MainQSOEntryWidget()
 {
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO);
     mainWindowSattab = new MainWindowSatTab(dataProxy);
 }
 

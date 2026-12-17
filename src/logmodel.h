@@ -30,7 +30,7 @@
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QSqlError>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "utilities.h"
 #include "adif.h"
 
@@ -39,7 +39,7 @@ class LogModel : public QSqlRelationalTableModel
 {
     Q_OBJECT
 public:
-    LogModel(DataProxy_SQLite *dp, QObject *parent);
+    LogModel(DataProxy_DuckDB *dp, QObject *parent);
     ~LogModel();
     bool createlogModel(const int _i);
     bool setColumns(const QStringList &_columns);
@@ -48,7 +48,7 @@ public:
     QVariant data(const QModelIndex &index, int role) const;
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
 
     typedef std::function<bool(const QVariant&)> ValidationFunc;

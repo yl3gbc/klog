@@ -32,7 +32,7 @@ email                : jaime@robles.es
 #include <QTcpSocket>
 #include <QtWidgets>
 #include "../awards.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../frequency.h"
 #include "../klogdefinitions.h"
 #include "../world.h"
@@ -133,7 +133,7 @@ private:
     QColor dxSpotColor;
 
     World *world;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     //Utilities *util;
 
     bool showhf, showvhf, showwarc, showworked, showconfirmed, showann,  showwwv, showwcy;

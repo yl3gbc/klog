@@ -173,13 +173,13 @@ void Frequency::setTolerance(const double _t, FreqUnits _u)
 /*
 QString Frequency::band()
 {
-    DataProxy_SQLite dataProxy(Q_FUNC_INFO);
+    DataProxy_DuckDB dataProxy(Q_FUNC_INFO);
     return dataProxy.getBandNameFromFreq(toDouble());
 }
 
 int Frequency::bandId()
 {
-    DataProxy_SQLite dataProxy(Q_FUNC_INFO);
+    DataProxy_DuckDB dataProxy(Q_FUNC_INFO);
     return dataProxy.getBandIdFromFreq(toDouble());
 }
 */

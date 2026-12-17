@@ -30,7 +30,7 @@
 //
 #include <QWidget>
 #include <QtWidgets>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "awards.h"
 #include "world.h"
 //#include "utilities.h"
@@ -41,7 +41,7 @@ class AwardsWidget : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AwardsWidget(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent = nullptr);
+    explicit AwardsWidget(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent = nullptr);
     ~AwardsWidget();
     void setManageDXMarathon(const bool _dx);
     void setLog(const int _log);
@@ -90,7 +90,7 @@ private:
     QPushButton *recalculateAwardsButton;
     QComboBox *operatingYearsComboBox;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     bool manageDXMarathon;
     int selectedYear;
     int currentLog;

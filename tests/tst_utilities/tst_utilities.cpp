@@ -27,7 +27,7 @@
 
 #include <QtTest>
 #include "../../src/utilities.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/adif.h"
 #include "QtTest/qtestcase.h"
 
@@ -50,7 +50,7 @@ private slots:
     void test_Constructor();
     void test_getProgresStepForDialog();
     void test_trueOrFalse();
-    void test_boolToCharToSQLite();
+    void test_boolToCharToDB();
     void test_boolToQString();
     void test_getGlobalAgent();
     void test_getHomeDir();
@@ -66,7 +66,7 @@ private slots:
     
 private:
   Utilities *util;
-  DataProxy_SQLite *dataProxy;
+  DataProxy_DuckDB *dataProxy;
 };
 
 tst_Utilities::tst_Utilities()
@@ -74,7 +74,7 @@ tst_Utilities::tst_Utilities()
     util = new Utilities(Q_FUNC_INFO);
     //util->init();
     QString version = "1.5";
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, version);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, version);
     util->setLogLevel(Devel);
 }
 
@@ -116,10 +116,10 @@ void tst_Utilities::test_trueOrFalse()
     QVERIFY(util->trueOrFalse("FALSE") == false);
 }
 
-void tst_Utilities::test_boolToCharToSQLite()
+void tst_Utilities::test_boolToCharToDB()
 {
-    QVERIFY(util->boolToCharToSQLite(true) == 'Y');
-    QVERIFY(util->boolToCharToSQLite(false) == 'N');
+    QVERIFY(util->boolToCharToDB(true) == 'Y');
+    QVERIFY(util->boolToCharToDB(false) == 'N');
 }
 
 void tst_Utilities::test_boolToQString()

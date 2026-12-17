@@ -27,7 +27,7 @@
 
 #include <QtTest>
 #include "../../src/mainqsoentrywidget.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/database/database.h"
 #include "../../src/klogdefinitions.h"
 #include "../../src/utilities.h"
@@ -55,14 +55,14 @@ private slots:
     void test_QRZSignalDebounce();
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     MainQSOEntryWidget *mainQSOEntryWidget;
 };
 
 
 tst_MainQSOEntryWidget::tst_MainQSOEntryWidget()
 {
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO);
     mainQSOEntryWidget = new MainQSOEntryWidget(dataProxy);
 }
 

@@ -26,7 +26,7 @@ email                : jaime@robles.es
 #include "dxclusterassistant.h"
 #include "dxassistantengine.h"
 #include "../world.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 #include <QActionGroup>
 #include <QClipboard>
@@ -545,7 +545,7 @@ bool DXAssistantProxyModel::lessThan(const QModelIndex &sourceLeft, const QModel
 // ─────────────────────────────────────────────────────────────────────────────
 
 DXClusterAssistant::DXClusterAssistant(Awards *_awards, World *_world,
-                                       DataProxy_SQLite *_dataProxy,
+                                       DataProxy_DuckDB *_dataProxy,
                                        const QString &_parentFunction,
                                        QWidget *parent) : QWidget(parent)
 {

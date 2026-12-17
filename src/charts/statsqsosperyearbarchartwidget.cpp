@@ -27,7 +27,7 @@
 #include "statsqsosperyearbarchartwidget.h"
 
 
-StatsQSOsPerYearBarChartWidget::StatsQSOsPerYearBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerYearBarChartWidget::StatsQSOsPerYearBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "StatsQSOsPerYearBarChartWidget::StatsQSOsPerYearBarChartWidget";
     Q_UNUSED(parent);

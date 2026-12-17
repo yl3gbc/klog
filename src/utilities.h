@@ -49,7 +49,7 @@
 #include "global.h" // Remove when all deprecated functions are removed
 #include "klogdefinitions.h"
 #include "locator.h"
-//#include "dataproxy_sqlite.h"
+//#include "dataproxy_duckdb.h"
 
 class Utilities : public QObject {
     Q_OBJECT
@@ -66,7 +66,7 @@ public:
 
     int getProgresStepForDialog(int totalSteps);
     bool trueOrFalse(const QString &_s); // reads a String and return true if s.upper()== TRUE :-)
-    QChar boolToCharToSQLite(const bool _b);
+    QChar boolToCharToDB(const bool _b);
     QString boolToQString(const bool _b);
     QString checkAndFixASCIIinADIF(const QString &_data);
     QString getAgent(const QString &_klogversion);
@@ -149,13 +149,13 @@ public:
     int getIOTAIdFromIOTA(const QString &_iota);    // Returns the numbert IOTA id
 
     // Write DATE/TIME to DB
-    QString getDateTimeSQLiteStringFromDateTime(const QDateTime &_d);
-    QString getDateSQLiteStringFromDate(const QDate &_d);
+    QString getDateTimeDBStringFromDateTime(const QDateTime &_d);
+    QString getDateDBStringFromDate(const QDate &_d);
 
     // Read from DB
-    QDateTime getDateTimeFromSQLiteString(const QString &_s);
-    QTime getTimeFromSQLiteString(const QString &_s);
-    QDate getDateFromSQliteString(const QString &_s);
+    QDateTime getDateTimeFromDBString(const QString &_s);
+    QTime getTimeFromDBString(const QString &_s);
+    QDate getDateFromDBString(const QString &_s);
 
     // Translate the LOG table fields into human readable
     QString getLogColumnName(const QString &_column);

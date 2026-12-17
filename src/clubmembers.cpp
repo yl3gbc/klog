@@ -78,8 +78,9 @@ void ClubMembers::saveForQSO(int qsoId, const QString &call) const
         const QString num = cl.members.contains(c) ? cl.members.value(c)
                                                    : cl.members.value(base);
         QSqlQuery q;
-        q.prepare("INSERT OR REPLACE INTO qso_clubs (qso_id, club, member_nr) "
-                  "VALUES (:id, :club, :nr)");
+        q.prepare("INSERT INTO qso_clubs (qso_id, club, member_nr) "
+                  "VALUES (:id, :club, :nr) "
+                  "ON CONFLICT (qso_id, club) DO UPDATE SET member_nr = excluded.member_nr");
         q.bindValue(":id", qsoId);
         q.bindValue(":club", cl.shortName);
         q.bindValue(":nr", num);

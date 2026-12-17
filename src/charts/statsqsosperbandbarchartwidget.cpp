@@ -26,7 +26,7 @@
 
 #include "statsqsosperbandbarchartwidget.h"
 
-StatsQSOsPerBandBarChartWidget::StatsQSOsPerBandBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerBandBarChartWidget::StatsQSOsPerBandBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "StatsQSOsPerBandBarChartWidget::StatsQSOsPerBandBarChartWidget";
     Q_UNUSED(parent);

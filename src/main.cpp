@@ -350,8 +350,8 @@ int main(int argc, char *argv[])
     //qInfo() << "[KLOG-TIMING] main 069 -:" << timer.elapsed() << "ms"; timer.restart();
     splash.showMessage ("Creating the Data Base...");
     QApplication::processEvents();
-    DataProxy_SQLite dataProxy (Q_FUNC_INFO, version);    
-    //qInfo() << "[KLOG-TIMING] main 071 - DataProxy_SQLite ctor [PROPOSAL-6 candidate]:" << timer.elapsed() << "ms"; timer.restart();
+    DataProxy_DuckDB dataProxy (Q_FUNC_INFO, version);    
+    //qInfo() << "[KLOG-TIMING] main 071 - DataProxy_DuckDB ctor [PROPOSAL-6 candidate]:" << timer.elapsed() << "ms"; timer.restart();
     QApplication::processEvents();
 
     World world(&dataProxy, Q_FUNC_INFO);
@@ -363,7 +363,7 @@ int main(int argc, char *argv[])
 
     ProfileManager profileManager;
     QString profileErr;
-    if (!profileManager.ensureSchemaAndMigrate(&profileErr))
+    if (!profileManager.ensureSchema(&profileErr))
     {
         qWarning() << "KLogNG profili: " << profileErr;
     }

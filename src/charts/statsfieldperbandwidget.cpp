@@ -25,7 +25,7 @@
  *****************************************************************************/
 #include "statsfieldperbandwidget.h"
 
-StatsFieldPerBandWidget::StatsFieldPerBandWidget(DataProxy_SQLite *dp, ValidFieldsForStats _field, QWidget *parent)
+StatsFieldPerBandWidget::StatsFieldPerBandWidget(DataProxy_DuckDB *dp, ValidFieldsForStats _field, QWidget *parent)
 {
      //qDebug() << "StatsFieldPerBandWidget::StatsFieldPerBandWidget";
     Q_UNUSED(parent);

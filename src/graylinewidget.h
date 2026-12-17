@@ -7,7 +7,7 @@
 #include <QVector>
 #include <QPointF>
 
-class DataProxy_SQLite;
+class DataProxy_DuckDB;
 class World;
 
 // Grayline karte: diena/nakts terminators, musu pozicija,
@@ -20,7 +20,7 @@ public:
 
     void setMyLocator(const QString &grid);
 
-    void setDataProxy(DataProxy_SQLite *dp) { dataProxy = dp; }
+    void setDataProxy(DataProxy_DuckDB *dp) { dataProxy = dp; }
     void setWorld(World *w) { world = w; }
 
 public slots:
@@ -40,7 +40,7 @@ private:
     void drawWorld(QPainter &p);
     void drawSun(QPainter &p);
 
-    DataProxy_SQLite *dataProxy = nullptr;
+    DataProxy_DuckDB *dataProxy = nullptr;
     World *world = nullptr;
     QString myGrid;
     QPointF myPos;

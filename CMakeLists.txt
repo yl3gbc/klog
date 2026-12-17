@@ -56,7 +56,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Find required Qt6 modules
-find_package(Qt6 REQUIRED COMPONENTS
+# KLogNG: Qt 6.12.1 is the minimum, and only the newest development versions of
+# Qt are used.
+find_package(Qt6 6.12.1 REQUIRED COMPONENTS
     Charts Concurrent Core Gui Location Network Positioning
     PrintSupport Qml Quick QuickWidgets SerialPort Sql Widgets
 )
@@ -74,6 +76,23 @@ if(UNIX AND NOT APPLE)
 endif()
 
 
+
+# KLogNG: the whole logbook (QSOs, profiles, contests) lives in DuckDB, accessed through
+# our own Qt SQL driver (src/database/duckdbdriver.cpp). DuckDB is mandatory.
+# Only the C API header (include/duckdb.h) and lib/libduckdb.so are needed.
+# The application and every test link the KLogNG_DuckDB target defined here.
+set(DUCKDB_DIR "$ENV{HOME}/Programmas/DuckDB" CACHE PATH "DuckDB install prefix (include/duckdb.h and lib/libduckdb.so)")
+set(DUCKDB_LIB "${DUCKDB_DIR}/lib/libduckdb.so")
+if(NOT EXISTS "${DUCKDB_LIB}" OR NOT EXISTS "${DUCKDB_DIR}/include/duckdb.h")
+    message(FATAL_ERROR "KLogNG: DuckDB not found in ${DUCKDB_DIR} (need include/duckdb.h and lib/libduckdb.so). "
+                        "Use -DDUCKDB_DIR=<prefix>.")
+endif()
+message(STATUS "KLogNG: DuckDB found at ${DUCKDB_LIB}")
+# One imported target for the application and all the tests: include directory + library.
+add_library(KLogNG_DuckDB SHARED IMPORTED GLOBAL)
+set_target_properties(KLogNG_DuckDB PROPERTIES
+    IMPORTED_LOCATION "${DUCKDB_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${DUCKDB_DIR}/include")
 
 # --- BUILD TARGETS ---
 add_subdirectory(src)
@@ -141,7 +160,7 @@ else()
          libqt6network6, \
          libqt6charts6, \
          libqt6serialport6, \
-         libqt6sql6-sqlite, \
+         libqt6sql6, \
          libqt6location6, \
          libqt6positioning6, \
          libqt6qml6, \

@@ -32,7 +32,7 @@
 #include "../callsign.h"
 //#include <QDebug>
 
-eLogQrzLog::eLogQrzLog(DataProxy_SQLite *dp, const QString &_parentFunction, const QString &_klogVersion)
+eLogQrzLog::eLogQrzLog(DataProxy_DuckDB *dp, const QString &_parentFunction, const QString &_klogVersion)
 {
     Q_UNUSED(_parentFunction);
 #ifdef QT_DEBUG

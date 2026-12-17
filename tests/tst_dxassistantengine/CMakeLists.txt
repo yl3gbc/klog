@@ -23,8 +23,10 @@ add_executable(tst_dxassistantengine
     ../../src/database/datacache.cpp
     ../../src/database/db_adif_primary_subdvisions_data.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/queryexecutor.cpp
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/dxcluster/clublogmostwanted.cpp
     ../../src/dxcluster/dxassistantengine.cpp
     ../../src/dxcluster/dxspot.cpp
@@ -37,7 +39,7 @@ add_executable(tst_dxassistantengine
 
     ${TEST_HEADERS}
     ../../src/awards.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/dxcluster/clublogmostwanted.h
     ../../src/dxcluster/dxassistantengine.h
     ../../src/dxcluster/dxspot.h
@@ -46,6 +48,7 @@ add_executable(tst_dxassistantengine
 )
 
 target_link_libraries(tst_dxassistantengine
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Network
     Qt6::Sql

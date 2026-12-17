@@ -40,7 +40,7 @@
 #include "../../src/awards.h"
 #include "../../src/awardswidget.h"
 #include "../../src/database/database.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/downloadcty.h"
 #include "../../src/dxccstatuswidget.h"
 #include "../../src/dxcluster/dxcluster.h"
@@ -119,7 +119,7 @@ tst_MainWindow::tst_MainWindow()
 {
     //MainWindow mw(klogDir, version);
     Utilities util(Q_FUNC_INFO);
-    DataProxy_SQLite dataProxy("2.4");
+    DataProxy_DuckDB dataProxy("2.4");
     world = new World(&dataProxy, Q_FUNC_INFO);
 
     mainWindow = new MainWindow(&dataProxy, world);

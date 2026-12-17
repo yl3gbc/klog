@@ -27,7 +27,7 @@
 #include "awardswidget.h"
 #include <QSqlQuery>
 
-AwardsWidget::AwardsWidget(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent) :
+AwardsWidget::AwardsWidget(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent) :
     QWidget(parent)
 {
       //qDebug() << "AwardsWidget::AwardsWidget"  ;
@@ -292,7 +292,7 @@ void AwardsWidget::createUI()
 
     connect(operatingYearsComboBox, SIGNAL(currentIndexChanged ( int)), this, SLOT(slotOperatingYearComboBoxChanged() ) ) ;
     connect(recalculateAwardsButton, SIGNAL(clicked()), this, SLOT(slotRecalculateAwardsButtonClicked() ) );
-    connect(dataProxy, &DataProxy_SQLite::logChanged, this, &AwardsWidget::slotRefreshYearsComboBox);
+    connect(dataProxy, &DataProxy_DuckDB::logChanged, this, &AwardsWidget::slotRefreshYearsComboBox);
     connect(includeModeForNeededCheckBox, SIGNAL(stateChanged(int)), this, SLOT(slotIncludeModeForNeededChanged(int)));
     emit debugLog (Q_FUNC_INFO, "END", Debug);
       //qDebug() << "AwardsWidget::createUI-END"  ;

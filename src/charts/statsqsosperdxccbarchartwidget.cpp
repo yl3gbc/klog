@@ -26,7 +26,7 @@
 
 #include "statsqsosperdxccbarchartwidget.h"
 
-StatsQSOsPerDXCCBarChartWidget::StatsQSOsPerDXCCBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerDXCCBarChartWidget::StatsQSOsPerDXCCBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
     Q_UNUSED(parent);
 #ifdef QT_DEBUG

@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QString>
 
-class DataProxy_SQLite;
+class DataProxy_DuckDB;
 
 // Seko WSJT-X/JTDX zurnala failam un pievieno QSO, kuru bazee nav.
 // Ta QSO nonak zurnala neatkarigi no programmu palaisanas secibas:
@@ -15,7 +15,7 @@ class WSJTXLogWatcher : public QObject
 {
     Q_OBJECT
 public:
-    explicit WSJTXLogWatcher(DataProxy_SQLite *dp, QObject *parent = nullptr);
+    explicit WSJTXLogWatcher(DataProxy_DuckDB *dp, QObject *parent = nullptr);
     void setLogFile(const QString &path);
     void checkNow();
     // Automatiskais rezims: trukstosos ierakstus ieraksta pagaidu failaa
@@ -31,7 +31,7 @@ private slots:
     void doCheck();
 
 private:
-    DataProxy_SQLite *dataProxy = nullptr;
+    DataProxy_DuckDB *dataProxy = nullptr;
     QFileSystemWatcher watcher;
     QTimer debounce;
     QString file;

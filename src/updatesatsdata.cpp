@@ -26,7 +26,7 @@
 
 #include "updatesatsdata.h"
 
-UpdateSatsData::UpdateSatsData(DataProxy_SQLite *dp, QObject *parent) : QObject(parent)
+UpdateSatsData::UpdateSatsData(DataProxy_DuckDB *dp, QObject *parent) : QObject(parent)
 {
     util = new Utilities(Q_FUNC_INFO);
     dataProxy = dp;

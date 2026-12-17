@@ -33,8 +33,8 @@
 #include "locator.h"
 #include "awards.h"
 #include "world.h"
-#include "dataproxy_sqlite.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
+#include "dataproxy_duckdb.h"
 
 
 
@@ -45,7 +45,7 @@ class InfoWidget : public QWidget
 
 public:
     explicit InfoWidget(Awards *awards, World *injectedWorld, QWidget *parent = nullptr);
-    //InfoWidget(DataProxy_SQLite *dp, World *injectedWorld, Awards *injectedAwards, QWidget *parent = nullptr);
+    //InfoWidget(DataProxy_DuckDB *dp, World *injectedWorld, Awards *injectedAwards, QWidget *parent = nullptr);
     ~InfoWidget();
     void createUI();
     void clear();
@@ -76,7 +76,7 @@ private:
     QLabel *distLongLabelN;
 
     Awards *awards;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Locator *locator;
     World *world;
 

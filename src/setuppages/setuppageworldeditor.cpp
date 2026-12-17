@@ -108,7 +108,7 @@ int     AddSpecialCallsignDialog::selectedDxcc() const { return entityCombo->cur
 int     AddSpecialCallsignDialog::cqz()          const { return cqzCheck->isChecked()  ? cqzSpin->value()  : -1; }
 int     AddSpecialCallsignDialog::ituz()         const { return ituzCheck->isChecked() ? ituzSpin->value() : -1; }
 
-SetupPageWorldEditor::SetupPageWorldEditor(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent) : QWidget(parent)
+SetupPageWorldEditor::SetupPageWorldEditor(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent) : QWidget(parent)
 {
    //qDebug() << Q_FUNC_INFO << " - Start";
     QElapsedTimer _t; _t.start();

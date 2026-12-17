@@ -4,7 +4,7 @@
 #include <QDateTime>
 #include <QDir>
 #include "world.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 
 GrayLineWidget::GrayLineWidget(QWidget *parent) : QWidget(parent)
 {

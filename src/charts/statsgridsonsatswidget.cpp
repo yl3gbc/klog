@@ -26,7 +26,7 @@
 #include "statsgridsonsatswidget.h"
 #include "../utilities.h"
 
-StatsGridsOnSatsWidget::StatsGridsOnSatsWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsGridsOnSatsWidget::StatsGridsOnSatsWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
     Q_UNUSED(parent);
 #ifdef QT_DEBUG
@@ -162,7 +162,7 @@ void StatsGridsOnSatsWidget::prepareChart(const int _log)
                 number++;
                 tableWidget->insertRow(tableWidget->rowCount());
                 tableWidget->setItem(tableWidget->rowCount()-1, 0, new QTableWidgetItem((_qsos.at(i)->getCall())) );
-                tableWidget->setItem(tableWidget->rowCount()-1, 1, new QTableWidgetItem( util.getDateSQLiteStringFromDate(_qsos.at(i)->getDate()) ) );
+                tableWidget->setItem(tableWidget->rowCount()-1, 1, new QTableWidgetItem( util.getDateDBStringFromDate(_qsos.at(i)->getDate()) ) );
                 tableWidget->setItem(tableWidget->rowCount()-1, 2, new QTableWidgetItem((_qsos.at(i)->getBand())) );
                 tableWidget->setItem(tableWidget->rowCount()-1, 3, new QTableWidgetItem((_qsos.at(i)->getMode())) );
                 tableWidget->setItem(tableWidget->rowCount()-1, 4, new QTableWidgetItem((_qsos.at(i)->getGridSquare()).left(4)) );

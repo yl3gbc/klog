@@ -39,7 +39,7 @@
 #include <QtGlobal>
 #include "world.h"
 #include "awarddxmarathon.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "klogdefinitions.h"
 #include "klogcolors.h"
 
@@ -50,7 +50,7 @@ class Awards : public QObject {
     //friend class World;
 
 public:
-    Awards(DataProxy_SQLite *dp, World *injectedWorld, const QString &_parentFunction);
+    Awards(DataProxy_DuckDB *dp, World *injectedWorld, const QString &_parentFunction);
     ~Awards();
     void setAwards();
     void setAwards(const int _dxcc, const int _waz, const int _band, const int _mode, const int _workedOrConfirmed, const int _logNumber, const int _qsoId);
@@ -112,7 +112,7 @@ public:
     5 - Confirmed: Confirmed in this band.
     6 - Default: Not applicable
     */
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 private:
     //void setAwardDXCC(const int _qsoId);
     //bool setAwardDXCC(const int _dxcc, const int _band, const int _mode, const QString &_workedOrConfirmed, const int _logNumber, const int _qsoId);

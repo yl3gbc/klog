@@ -32,7 +32,7 @@
 #include <QStringList>
 #include <QWidget>
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 //#include "../locator.h"
 #include "../frequency.h"
 #include "../qso.h"
@@ -46,7 +46,7 @@ class MainWindowInputQSO : public QWidget
 public:
     void setServices(const QString &html);
     void setClubs(const QString &html, const QString &tip);
-    explicit MainWindowInputQSO(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainWindowInputQSO(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainWindowInputQSO();
     void setDarkMode (const bool _dm);
     void setPaletteRightName(const bool _ok);
@@ -154,7 +154,7 @@ private:
 
     //Locator *locator;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
 
     QPalette palRed, palBlack, palWhite; // To paint Text in red or black(normal)

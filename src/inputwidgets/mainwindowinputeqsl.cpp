@@ -28,7 +28,7 @@
 #include "../adif.h"
 
 
-MainWindowInputEQSL::MainWindowInputEQSL(DataProxy_SQLite *dp, QWidget *parent) :
+MainWindowInputEQSL::MainWindowInputEQSL(DataProxy_DuckDB *dp, QWidget *parent) :
     QWidget(parent)
 {
        //qDebug() << "MainWindowInputEQSL::MainWindowInputEQSL"  ;

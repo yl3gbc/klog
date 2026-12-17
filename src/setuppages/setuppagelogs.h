@@ -30,7 +30,7 @@
 #include <QtWidgets>
 #include <QtSql>
 #include <QSqlQuery>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../setuppages/setuppagelogsnew.h"
 #include "../utilities.h"
 
@@ -45,7 +45,7 @@ class SetupPageLogs : public QWidget {
     Q_OBJECT
 
 public:
-    SetupPageLogs(DataProxy_SQLite *dp, QWidget *parent=nullptr);
+    SetupPageLogs(DataProxy_DuckDB *dp, QWidget *parent=nullptr);
     ~SetupPageLogs();
     int getSelectedLog();
     void setSelectedLog(const int _i);
@@ -105,7 +105,7 @@ private:
     QStringList logsAvailable;
     SetupPageLogsNew *newLog;
     QString stationCallsign, operators, comment, dateString;//, typeContest;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     int selectedLog;
     QString defaultStationCallSign, defaultOperators;
     bool logsModified;

@@ -27,10 +27,10 @@
 #include "clublogmostwanted.h"
 #include "../awards.h"
 #include "../world.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 DXAssistantEngine::DXAssistantEngine(Awards *_awards, World *_world,
-                                     DataProxy_SQLite *_dataProxy,
+                                     DataProxy_DuckDB *_dataProxy,
                                      ClubLogMostWanted *_mostWanted,
                                      const QString &_userContinent,
                                      QObject *parent) : QObject(parent)

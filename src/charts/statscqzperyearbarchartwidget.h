@@ -31,7 +31,7 @@
 #include <QtCharts>
 #include <QtDebug>
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "statsgeneralchartwidget.h"
 
 class StatsCQZPerYearBarChartWidget : public StatsGeneralChartWidget
@@ -39,7 +39,7 @@ class StatsCQZPerYearBarChartWidget : public StatsGeneralChartWidget
     Q_OBJECT
 
 public:
-    StatsCQZPerYearBarChartWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    StatsCQZPerYearBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~StatsCQZPerYearBarChartWidget();
     void prepareChart(const int _log=-1);
 
@@ -50,7 +50,7 @@ public slots:
 
 private:
     void createUI();
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     // qChart *chart;
     QChartView *chartView;

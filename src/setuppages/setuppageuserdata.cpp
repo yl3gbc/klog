@@ -28,7 +28,7 @@
 #include "../callsign.h"
 
 
-SetupPageUserDataPage::SetupPageUserDataPage(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent) : QWidget(parent){
+SetupPageUserDataPage::SetupPageUserDataPage(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent) : QWidget(parent){
   //qDebug() << Q_FUNC_INFO << " - Start";
    slotQRZRunning = false;
    locator = new Locator();

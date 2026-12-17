@@ -1,5 +1,5 @@
 /***************************************************************************
-                          dataproxy_sqlite.cpp  -  description
+                          dataproxy_duckdb.cpp  -  description
                              -------------------
     begin                : sept 2014
     copyright            : (C) 2014 by Jaime Robles
@@ -24,10 +24,11 @@
  *                                                                           *
  *****************************************************************************/
 
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "callsign.h"
 #include "adif.h"
 #include "locator.h"
+#include "profilemanager.h"
 #include <QtConcurrent>
 #include <QSqlDatabase>
 #include <QThread>
@@ -46,7 +47,7 @@ static QString buildModeInClause(const QList<int> &modeIds)
 
 //#include <QDebug>
 
-DataProxy_SQLite::DataProxy_SQLite(const QString &_parentFunction, const QString &_softVersion)
+DataProxy_DuckDB::DataProxy_DuckDB(const QString &_parentFunction, const QString &_softVersion)
 {
     #ifdef QT_DEBUG
       //qDebug() << Q_FUNC_INFO << _softVersion << _parentFunction;
@@ -63,14 +64,15 @@ DataProxy_SQLite::DataProxy_SQLite(const QString &_parentFunction, const QString
     //qDebug() << Q_FUNC_INFO << " - 46";
         util->setVersion(_softVersion);
         //qDebug() << Q_FUNC_INFO << " - 48: " << util->getKLogDBFile();
-        db = new DataBase(Q_FUNC_INFO, _softVersion, util->getKLogDBFile());
+        m_dbPath = util->getKLogDBFile();
+        db = new DataBase(Q_FUNC_INFO, _softVersion, m_dbPath);
     //qDebug() << Q_FUNC_INFO << " - 49";
 
     dbCreated = db->createConnection(Q_FUNC_INFO);
 
-    // [PROPOSAL-6] Launch cache loading in a background thread using its own SQLite connection.
+    // [PROPOSAL-6] Launch cache loading in a background thread using its own DuckDB connection.
     // ensureCacheReady() (called lazily from any cache-using method) will wait for it to finish.
-    m_cacheFuture = QtConcurrent::run(&DataProxy_SQLite::loadCacheBG, util->getKLogDBFile());
+    m_cacheFuture = QtConcurrent::run(&DataProxy_DuckDB::loadCacheBG, m_dbPath);
     searching = false;
     executionN = 0;
     connections = connect(db, SIGNAL(debugLog(QString, QString, DebugLogLevel)), this, SLOT(slotCaptureDebugLogs(QString, QString, DebugLogLevel)) );
@@ -78,22 +80,23 @@ DataProxy_SQLite::DataProxy_SQLite(const QString &_parentFunction, const QString
     logEvent (Q_FUNC_INFO, "END", Debug);
 }
 
-DataProxy_SQLite::DataProxy_SQLite(const QString &_parentFunction, const QString &_softVersion, const QString &_dbPath)
+DataProxy_DuckDB::DataProxy_DuckDB(const QString &_parentFunction, const QString &_softVersion, const QString &_dbPath)
 {
     (void)_parentFunction;
     logLevel = None;
     util = new Utilities(Q_FUNC_INFO);
     util->setVersion(_softVersion);
-    db = new DataBase(Q_FUNC_INFO, _softVersion, _dbPath);
+    m_dbPath = _dbPath;
+    db = new DataBase(Q_FUNC_INFO, _softVersion, m_dbPath);
     dbCreated = db->createConnection(Q_FUNC_INFO);
-    m_cacheFuture = QtConcurrent::run(&DataProxy_SQLite::loadCacheBG, _dbPath);
+    m_cacheFuture = QtConcurrent::run(&DataProxy_DuckDB::loadCacheBG, _dbPath);
     searching = false;
     executionN = 0;
     connections = connect(db, SIGNAL(debugLog(QString, QString, DebugLogLevel)), this, SLOT(slotCaptureDebugLogs(QString, QString, DebugLogLevel)));
     logEvent(Q_FUNC_INFO, "END", Debug);
 }
 
-DataProxy_SQLite::~DataProxy_SQLite()
+DataProxy_DuckDB::~DataProxy_DuckDB()
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
      // Disconnect db signals before deleting to avoid callbacks into a
@@ -106,15 +109,16 @@ DataProxy_SQLite::~DataProxy_SQLite()
 
 // ---------------------------------------------------------------------------
 // Background cache loader (Proposal 6)
-// Opens its own named SQLite connection so it can run safely in a worker thread.
+// Opens its own named DuckDB connection so it can run safely in a worker thread.
 // ---------------------------------------------------------------------------
-DataProxy_SQLite::CacheLoadResult DataProxy_SQLite::loadCacheBG(const QString &dbPath)
+DataProxy_DuckDB::CacheLoadResult DataProxy_DuckDB::loadCacheBG(const QString &dbPath)
 {
     CacheLoadResult result;
     const QString connName = QString("klog_cache_bg_%1")
                                  .arg(reinterpret_cast<quintptr>(QThread::currentThread()), 0, 16);
     {
-        QSqlDatabase bgDb = QSqlDatabase::addDatabase("QSQLITE", connName);
+        DuckDBDriver::registerDriver();
+        QSqlDatabase bgDb = QSqlDatabase::addDatabase(DuckDBDriver::driverName(), connName);
         bgDb.setDatabaseName(dbPath);
         if (!bgDb.open()) {
             QSqlDatabase::removeDatabase(connName);
@@ -168,7 +172,7 @@ DataProxy_SQLite::CacheLoadResult DataProxy_SQLite::loadCacheBG(const QString &d
 
 // Called by every public method that reads m_cache.
 // On first call, waits for the background thread (usually already done) and populates m_cache.
-void DataProxy_SQLite::ensureCacheReady()
+void DataProxy_DuckDB::ensureCacheReady()
 {
     if (m_cachePopulated) return;
     m_cachePopulated = true;
@@ -187,7 +191,7 @@ void DataProxy_SQLite::ensureCacheReady()
 // ---------------------------------------------------------------------------
 
 // DEPRECATED: replaced by loadCacheBG() + ensureCacheReady() (background-thread loading).
-bool DataProxy_SQLite::createHashes()
+bool DataProxy_DuckDB::createHashes()
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     loadBandDataCache();
@@ -203,7 +207,7 @@ bool DataProxy_SQLite::createHashes()
     return true;
 }
 
-void DataProxy_SQLite::loadBandDataCache()
+void DataProxy_DuckDB::loadBandDataCache()
 {
     QSqlQuery query("SELECT id, name, lower, upper FROM band");
     Frequency fmin;
@@ -221,7 +225,7 @@ void DataProxy_SQLite::loadBandDataCache()
     }
 }
 
-void DataProxy_SQLite::loadModeDataCache()
+void DataProxy_DuckDB::loadModeDataCache()
 {
     QSqlQuery query("SELECT id, submode, name, cabrillo, deprecated FROM mode");
     while (query.next()) {
@@ -235,7 +239,7 @@ void DataProxy_SQLite::loadModeDataCache()
     }
 }
 
-void DataProxy_SQLite::loadEntityDataCache()
+void DataProxy_DuckDB::loadEntityDataCache()
 {
     QSqlQuery query("SELECT dxcc, name FROM entity");
     while (query.next()) {
@@ -246,17 +250,17 @@ void DataProxy_SQLite::loadEntityDataCache()
     }
 }
 
-void DataProxy_SQLite::setPKGVersion(const QString &_pkgVersion)
+void DataProxy_DuckDB::setPKGVersion(const QString &_pkgVersion)
 {
     pkgVersion = _pkgVersion;
 }
 
-QString DataProxy_SQLite::getPKGVersion()
+QString DataProxy_DuckDB::getPKGVersion()
 {
     return pkgVersion;
 }
 
-int DataProxy_SQLite::getHowManyQSOPerPropMode(const QString &_p, const int _logn)
+int DataProxy_DuckDB::getHowManyQSOPerPropMode(const QString &_p, const int _logn)
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
     QSqlQuery query;
@@ -297,7 +301,7 @@ int DataProxy_SQLite::getHowManyQSOPerPropMode(const QString &_p, const int _log
     }
 }
 
-QString DataProxy_SQLite::getSoftVersion()
+QString DataProxy_DuckDB::getSoftVersion()
 { //SELECT MAX (softversion) FROM softwarecontrolç
     logEvent (Q_FUNC_INFO, "Start", Debug);
 
@@ -338,7 +342,7 @@ QString DataProxy_SQLite::getSoftVersion()
     //logEvent (Q_FUNC_INFO, "END", Debug);
 }
 
-QString DataProxy_SQLite::getDBVersion()
+QString DataProxy_DuckDB::getDBVersion()
 { //SELECT MAX (dbversion) FROM softwarecontrol
     logEvent (Q_FUNC_INFO, "Start", Debug);
     QSqlQuery query;
@@ -369,7 +373,7 @@ QString DataProxy_SQLite::getDBVersion()
     }
 }
 
-bool DataProxy_SQLite::reconnectDB()
+bool DataProxy_DuckDB::reconnectDB()
 {
     logEvent (Q_FUNC_INFO, "Start-End", Debug);
 
@@ -377,19 +381,19 @@ bool DataProxy_SQLite::reconnectDB()
     m_queriesPrepared = false;   // Invalidate pre-prepared
     m_insertQuery = QSqlQuery(); // Free the queries
     m_updateQuery = QSqlQuery();
-    return db->reConnect(util->getKLogDBFile());
+    return db->reConnect(m_dbPath);
 }
 
-void DataProxy_SQLite::createLogModel()
+void DataProxy_DuckDB::createLogModel()
 {
     logEvent (Q_FUNC_INFO, "Start-END **** EMPTY FUNCTION", Debug);
 }
 
-void DataProxy_SQLite::createLogPanel(){
+void DataProxy_DuckDB::createLogPanel(){
     logEvent (Q_FUNC_INFO, "Start-END **** EMPTY FUNCTION", Debug);
 }
 
-int DataProxy_SQLite::getIdFromModeName(const QString& _modeName)
+int DataProxy_DuckDB::getIdFromModeName(const QString& _modeName)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     if (_modeName.length() < 2) return -4;
@@ -397,17 +401,17 @@ int DataProxy_SQLite::getIdFromModeName(const QString& _modeName)
     return m_cache.getModeIdFromSubmode(_modeName);
 }
 
-bool DataProxy_SQLite::isValidMode(const QString& _modeName)
+bool DataProxy_DuckDB::isValidMode(const QString& _modeName)
 {
     return ( getIdFromModeName(_modeName) >=0 );
 }
 
-bool DataProxy_SQLite::isValidBand(const QString& _bandName)
+bool DataProxy_DuckDB::isValidBand(const QString& _bandName)
 {
     return ( getIdFromBandName(_bandName) >=0 );
 }
 
-bool DataProxy_SQLite::isModeDeprecated (const QString &_sm)
+bool DataProxy_DuckDB::isModeDeprecated (const QString &_sm)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     if (_sm.length() < 2) return false;
@@ -415,40 +419,40 @@ bool DataProxy_SQLite::isModeDeprecated (const QString &_sm)
     return m_cache.isModeDeprecated(_sm);
 }
 
-int DataProxy_SQLite::getIdFromBandName(const QString& _bandName)
+int DataProxy_DuckDB::getIdFromBandName(const QString& _bandName)
 {
     ensureCacheReady();
     return m_cache.getBandFromName(_bandName).id;
 }
 
-QString DataProxy_SQLite::getNameFromBandId (const int _id)
+QString DataProxy_DuckDB::getNameFromBandId (const int _id)
 {
     ensureCacheReady();
     return m_cache.getBandFromId(_id).name;
 }
 
-QString DataProxy_SQLite::getNameFromModeId (const int _id)
+QString DataProxy_DuckDB::getNameFromModeId (const int _id)
 {
     logEvent (Q_FUNC_INFO, "Start-End", Debug);
     ensureCacheReady();
     return m_cache.getModeFromId(_id).mode;
 }
 
-QString DataProxy_SQLite::getSubModeFromId (const int _id)
+QString DataProxy_DuckDB::getSubModeFromId (const int _id)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getModeFromId(_id).submode;
 }
 
-QString DataProxy_SQLite::getNameFromSubMode (const QString &_sm)
+QString DataProxy_DuckDB::getNameFromSubMode (const QString &_sm)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getModeNameFromSubmode(_sm);
 }
 
-int DataProxy_SQLite::getSubModeIdFromQSO(const QSO &_qso)
+int DataProxy_DuckDB::getSubModeIdFromQSO(const QSO &_qso)
 {
     // log.modeid holds the id of the parent mode while log.submode holds the id of the
     // submode actually worked (C4FM, USB, FT4...). Both point to the mode table, where
@@ -458,7 +462,7 @@ int DataProxy_SQLite::getSubModeIdFromQSO(const QSO &_qso)
     return getIdFromModeName(subMode);
 }
 
-QList<int> DataProxy_SQLite::getModeIdsForFilter(const QString &_mode)
+QList<int> DataProxy_DuckDB::getModeIdsForFilter(const QString &_mode)
 {
     // Returns the mode table ids to match against log.submode for a mode or a submode name.
     // A parent mode covers its whole group, so SSB brings USB and LSB with it, while a submode
@@ -475,7 +479,7 @@ QList<int> DataProxy_SQLite::getModeIdsForFilter(const QString &_mode)
     return QList<int>() << id;
 }
 
-QString DataProxy_SQLite::getSubModeIdCSV(const QString &_mode)
+QString DataProxy_DuckDB::getSubModeIdCSV(const QString &_mode)
 {
     // The ids of getModeIdsForFilter as a comma separated list, ready for an SQL IN clause.
     // Empty when the mode does not filter anything (ALL, empty or unknown).
@@ -489,7 +493,7 @@ QString DataProxy_SQLite::getSubModeIdCSV(const QString &_mode)
     return parts.join(QLatin1Char(','));
 }
 
-QString DataProxy_SQLite::getSubModeFilterSQL(const QString &_mode)
+QString DataProxy_DuckDB::getSubModeFilterSQL(const QString &_mode)
 {
     // The SQL predicate matching the QSOs of a mode or submode, empty when nothing is filtered
     const QString csv = getSubModeIdCSV(_mode);
@@ -498,7 +502,7 @@ QString DataProxy_SQLite::getSubModeFilterSQL(const QString &_mode)
     return QString(" AND submode IN (%1) ").arg(csv);
 }
 
-QList<int> DataProxy_SQLite::getModeGroupIds(const int _modeId)
+QList<int> DataProxy_DuckDB::getModeGroupIds(const int _modeId)
 {
     // Returns all mode IDs that share the same parent mode as _modeId
     // e.g. for USB (parent=SSB) returns IDs of SSB, USB, LSB
@@ -514,7 +518,7 @@ QList<int> DataProxy_SQLite::getModeGroupIds(const int _modeId)
     return ids.isEmpty() ? (QList<int>() << _modeId) : ids;
 }
 
-QList<int> DataProxy_SQLite::getSidebandGroupIds(const int _modeId)
+QList<int> DataProxy_DuckDB::getSidebandGroupIds(const int _modeId)
 {
     // Unlike getModeGroupIds(), only groups the one family where that is actually
     // correct: USB/LSB/SSB are the same contact in practice. getModeGroupIds() groups
@@ -534,42 +538,42 @@ QList<int> DataProxy_SQLite::getSidebandGroupIds(const int _modeId)
     return ids.isEmpty() ? (QList<int>() << _modeId) : ids;
 }
 
-//Frequency DataProxy_SQLite::getFreqFromBandId(const int _id)
+//Frequency DataProxy_DuckDB::getFreqFromBandId(const int _id)
 //{//getLowLimitBandFromBandId
 //    logEvent (Q_FUNC_INFO, "Start-End", Debug);
 
 //    return db->getFreqFromBandId(_id);
 //}
 
-int DataProxy_SQLite::getBandIdFromFreq(const Frequency _n)
+int DataProxy_DuckDB::getBandIdFromFreq(const Frequency _n)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getBandFromFreq (_n).id;
 }
 
-QString DataProxy_SQLite::getBandNameFromFreq(const Frequency _n)
+QString DataProxy_DuckDB::getBandNameFromFreq(const Frequency _n)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getBandFromFreq(_n).name;
 }
 
-Frequency DataProxy_SQLite::getLowLimitBandFromBandName(const QString &_sm)
+Frequency DataProxy_DuckDB::getLowLimitBandFromBandName(const QString &_sm)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getBandFromName(_sm).minFreq;
 }
 
-Frequency DataProxy_SQLite::getLowLimitBandFromBandId(const int _sm)
+Frequency DataProxy_DuckDB::getLowLimitBandFromBandId(const int _sm)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
     return m_cache.getBandFromId(_sm).minFreq;
 }
 
-Frequency DataProxy_SQLite::getUpperLimitBandFromBandName(const QString &_sm)
+Frequency DataProxy_DuckDB::getUpperLimitBandFromBandName(const QString &_sm)
 {
     ensureCacheReady();
     return m_cache.getBandFromName(_sm).maxFreq;
@@ -577,7 +581,7 @@ Frequency DataProxy_SQLite::getUpperLimitBandFromBandName(const QString &_sm)
 
 
 /*
-bool DataProxy_SQLite::loadBandLimits()
+bool DataProxy_DuckDB::loadBandLimits()
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
     m_bandLimits.clear();
@@ -617,13 +621,13 @@ bool DataProxy_SQLite::loadBandLimits()
 }
 */
 
-bool DataProxy_SQLite::isThisFreqInBand(const QString &_band, const Frequency _fr)
+bool DataProxy_DuckDB::isThisFreqInBand(const QString &_band, const Frequency _fr)
 {
     ensureCacheReady();
     return (m_cache.getBandFromFreq(_fr).name == _band );
 }
 
-QStringList DataProxy_SQLite::getFields()
+QStringList DataProxy_DuckDB::getFields()
 {
     //qDebug() << Q_FUNC_INFO;
     QStringList fields;
@@ -638,7 +642,7 @@ QStringList DataProxy_SQLite::getFields()
     return fields;
 }
 
-QStringList DataProxy_SQLite::getBandNames()
+QStringList DataProxy_DuckDB::getBandNames()
 {
     //qDebug() << Q_FUNC_INFO;
     QStringList bands = QStringList();
@@ -676,7 +680,7 @@ QStringList DataProxy_SQLite::getBandNames()
         return QStringList();
     }
 }
-QStringList DataProxy_SQLite::getModes()
+QStringList DataProxy_DuckDB::getModes()
 {
     static Adif adif(Q_FUNC_INFO);
     QStringList result;
@@ -685,7 +689,7 @@ QStringList DataProxy_SQLite::getModes()
     return result;
 }
 
-QStringList DataProxy_SQLite::getSubModes()
+QStringList DataProxy_DuckDB::getSubModes()
 {
     static Adif adif(Q_FUNC_INFO);
     QStringList result;
@@ -694,7 +698,7 @@ QStringList DataProxy_SQLite::getSubModes()
     return result;
 }
 
-QStringList DataProxy_SQLite::getModesAndSubmodes()
+QStringList DataProxy_DuckDB::getModesAndSubmodes()
 {
     static Adif adif(Q_FUNC_INFO);
     QStringList result;
@@ -703,7 +707,7 @@ QStringList DataProxy_SQLite::getModesAndSubmodes()
     return result;
 }
 
-QStringList DataProxy_SQLite::sortBandNamesBottonUp(const QStringList _qs)
+QStringList DataProxy_DuckDB::sortBandNamesBottonUp(const QStringList _qs)
 {//TODO: Check if is working well or can be optimized
     //Receives a list of band names, sorts it from the lower band to the upper band and returns
       //qDebug() << Q_FUNC_INFO << " - " << QString::number(_qs.length());
@@ -735,7 +739,7 @@ QStringList DataProxy_SQLite::sortBandNamesBottonUp(const QStringList _qs)
     return qs;
 }
 
-QStringList DataProxy_SQLite::getBandIDs()
+QStringList DataProxy_DuckDB::getBandIDs()
 {
     //qDebug() << Q_FUNC_INFO;
     QStringList bands = QStringList();
@@ -751,7 +755,7 @@ QStringList DataProxy_SQLite::getBandIDs()
     return sortBandIdBottonUp(bands);
 }
 
-QStringList DataProxy_SQLite::sortBandIdBottonUp(const QStringList _qs)
+QStringList DataProxy_DuckDB::sortBandIdBottonUp(const QStringList _qs)
 {
     //Receives a list of band id, sorts it from the lower band to the upper band and returns
     QMap<double, QString> map;
@@ -774,7 +778,7 @@ QStringList DataProxy_SQLite::sortBandIdBottonUp(const QStringList _qs)
     return qs;
 }
 
-QStringList DataProxy_SQLite::getModesIDs()
+QStringList DataProxy_DuckDB::getModesIDs()
 {
     QStringList modes = QStringList();
     QSqlQuery query("SELECT id FROM mode");
@@ -789,7 +793,7 @@ QStringList DataProxy_SQLite::getModesIDs()
     return modes;
 }
 
-QStringList DataProxy_SQLite::getBandsInLog(const int _log)
+QStringList DataProxy_DuckDB::getBandsInLog(const int _log)
 {
          //qDebug() << Q_FUNC_INFO ;
     QStringList bands = QStringList();
@@ -816,18 +820,18 @@ QStringList DataProxy_SQLite::getBandsInLog(const int _log)
     //return bands;
 }
 
-QStringList DataProxy_SQLite::getModesInLog(const int _log)
+QStringList DataProxy_DuckDB::getModesInLog(const int _log)
 {
        //qDebug() << Q_FUNC_INFO << " - Start ";
     QStringList modes = QStringList();
     QString queryString = QString();
     if (_log <=0 )
     {
-        queryString = QString("SELECT mode.id, mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.modeid GROUP BY mode.submode  ORDER BY count (mode.submode) DESC");
+        queryString = QString("SELECT MIN(mode.id), mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.modeid GROUP BY mode.submode  ORDER BY count (mode.submode) DESC");
     }
     else
     {
-        queryString = QString("SELECT mode.id, mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.modeid AND log.lognumber='%1' GROUP BY mode.submode  ORDER BY count (mode.submode) DESC").arg(_log);
+        queryString = QString("SELECT MIN(mode.id), mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.modeid AND log.lognumber='%1' GROUP BY mode.submode  ORDER BY count (mode.submode) DESC").arg(_log);
     }
 
     QSqlQuery query;
@@ -845,7 +849,7 @@ QStringList DataProxy_SQLite::getModesInLog(const int _log)
     return modes;
 }
 
-QStringList DataProxy_SQLite::getSubModesInLog(const int _log)
+QStringList DataProxy_DuckDB::getSubModesInLog(const int _log)
 {
     // As getModesInLog, but joining log.submode, so the submodes actually worked are returned
     // (USB and LSB instead of just SSB) rather than the parent mode of each QSO.
@@ -873,18 +877,18 @@ QStringList DataProxy_SQLite::getSubModesInLog(const int _log)
     return subModes;
 }
 
-int DataProxy_SQLite::getMostUsedBand(const int _log)
+int DataProxy_DuckDB::getMostUsedBand(const int _log)
 {
        //qDebug() << Q_FUNC_INFO << " - Start ";
 
     QString queryString = QString();
     if (_log <=0 )
     {
-        queryString = QString("SELECT band.id, band.name, COUNT (band.name) FROM log, band WHERE band.id = log.bandid GROUP BY band.id  ORDER BY count (band.id) DESC LIMIT 1");
+        queryString = QString("SELECT band.id, band.name, COUNT (band.name) FROM log, band WHERE band.id = log.bandid GROUP BY band.id, band.name  ORDER BY count (band.id) DESC LIMIT 1");
     }
     else
     {
-        queryString = QString("SELECT band.id, band.name, COUNT (band.name) FROM log, band WHERE band.id = log.bandid AND log.lognumber='%1' GROUP BY band.id  ORDER BY count (band.id) DESC LIMIT 1").arg(_log);
+        queryString = QString("SELECT band.id, band.name, COUNT (band.name) FROM log, band WHERE band.id = log.bandid AND log.lognumber='%1' GROUP BY band.id, band.name  ORDER BY count (band.id) DESC LIMIT 1").arg(_log);
     }
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -914,7 +918,7 @@ int DataProxy_SQLite::getMostUsedBand(const int _log)
     return -2;
 }
 
-int DataProxy_SQLite::getMostUsedMode(const int _log)
+int DataProxy_DuckDB::getMostUsedMode(const int _log)
 {
       //qDebug() << Q_FUNC_INFO << " - Start ";
 
@@ -922,11 +926,11 @@ int DataProxy_SQLite::getMostUsedMode(const int _log)
     if (_log <=0 )
     {
         // Joined on log.submode so the most used submode is preselected, not just its parent mode
-        queryString = QString("SELECT mode.id, mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.submode GROUP BY mode.submode  ORDER BY count (mode.submode) DESC LIMIT 1");
+        queryString = QString("SELECT MIN(mode.id), mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.submode GROUP BY mode.submode  ORDER BY count (mode.submode) DESC LIMIT 1");
     }
     else
     {
-        queryString = QString("SELECT mode.id, mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.submode AND log.lognumber='%1' GROUP BY mode.submode  ORDER BY count (mode.submode) DESC LIMIT 1").arg(_log);
+        queryString = QString("SELECT MIN(mode.id), mode.submode, COUNT (mode.submode) FROM log, mode WHERE mode.id = log.submode AND log.lognumber='%1' GROUP BY mode.submode  ORDER BY count (mode.submode) DESC LIMIT 1").arg(_log);
     }
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -954,7 +958,7 @@ int DataProxy_SQLite::getMostUsedMode(const int _log)
     return -2;
 }
 
-int DataProxy_SQLite::getLastQSOid()
+int DataProxy_DuckDB::getLastQSOid()
 {
          //qDebug() << Q_FUNC_INFO << " - Start";
     QSqlQuery query;
@@ -984,31 +988,7 @@ int DataProxy_SQLite::getLastQSOid()
     }
 }
 
-int DataProxy_SQLite::getLastInsertedQSO()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    QString stringQuery = QString("SELECT last_insert_rowid()");
-
-    QSqlQuery query;
-    bool sqlOK = query.exec(stringQuery);
-    int id = -1;
-
-    if (sqlOK)
-    {
-        query.next();
-        id = (query.value(0)).toInt();
-    }
-    else
-    {
-        // queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-    }
-    query.finish();
-    return id;
-    //qDebug() << Q_FUNC_INFO << " - END";
-}
-
-
-QDate DataProxy_SQLite::getFirstQSODateFromCall (const QString &_call)
+QDate DataProxy_DuckDB::getFirstQSODateFromCall (const QString &_call)
 {
     //qDebug() << Q_FUNC_INFO << ": " << _call;
 
@@ -1038,7 +1018,7 @@ QDate DataProxy_SQLite::getFirstQSODateFromCall (const QString &_call)
         query.next();
         if (query.isValid())
         {
-                        _date = util->getDateFromSQliteString((query.value(0)).toString());
+                        _date = util->getDateFromDBString((query.value(0)).toString());
             //_date = QDate::fromString((query.value(0)).toString(), "yyyy-MM-dd");
             //stringQuery = query.value(0).toString();
             query.finish();
@@ -1069,7 +1049,7 @@ QDate DataProxy_SQLite::getFirstQSODateFromCall (const QString &_call)
     }
 }
 
-QDate DataProxy_SQLite::getLastQSODateFromCall (const QString &_call)
+QDate DataProxy_DuckDB::getLastQSODateFromCall (const QString &_call)
 {
     //qDebug() << Q_FUNC_INFO << ": " << _call;
     QSqlQuery query;
@@ -1096,7 +1076,7 @@ QDate DataProxy_SQLite::getLastQSODateFromCall (const QString &_call)
         query.next();
         if (query.isValid())
                 {
-                        _date = util->getDateFromSQliteString((query.value(0)).toString());
+                        _date = util->getDateFromDBString((query.value(0)).toString());
             //_date = QDate::fromString((query.value(0)).toString(), "yyyy-MM-dd");
             //stringQuery = query.value(0).toString();
             query.finish();
@@ -1127,7 +1107,7 @@ QDate DataProxy_SQLite::getLastQSODateFromCall (const QString &_call)
     }
 }
 
-bool DataProxy_SQLite::clearLog()
+bool DataProxy_DuckDB::clearLog()
 {
          //qDebug() << Q_FUNC_INFO << " - Start";
     //int errorCode = 0;
@@ -1184,12 +1164,12 @@ bool DataProxy_SQLite::clearLog()
     return false;
 }
 
-bool DataProxy_SQLite::qslSentViaDirect(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslSentViaDirect(const int _qsoId, const QDate &_updateDate)
 {
          //qDebug() <<Q_FUNC_INFO << " -";
     QSqlQuery query;
     QString queryString;
-        queryString = QString("UPDATE log SET qsl_sent = 'Y', qsl_sent_via = 'D', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_sent = 'Y', qsl_sent_via = 'D', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
          //qDebug() <<Q_FUNC_INFO << " -" << queryString;
     bool sqlOK = query.exec(queryString);
     query.finish();
@@ -1204,13 +1184,13 @@ bool DataProxy_SQLite::qslSentViaDirect(const int _qsoId, const QDate &_updateDa
     return false;
 }
 
-bool DataProxy_SQLite::qslSentViaBureau(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslSentViaBureau(const int _qsoId, const QDate &_updateDate)
 {
     //qDebug() << Q_FUNC_INFO << " -";
 
     QSqlQuery query;
     QString queryString;
-        queryString = QString("UPDATE log SET qsl_sent = 'Y', qsl_sent_via = 'B', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_sent = 'Y', qsl_sent_via = 'B', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
 
     bool sqlOK = query.exec(queryString);
     query.finish();
@@ -1227,12 +1207,12 @@ bool DataProxy_SQLite::qslSentViaBureau(const int _qsoId, const QDate &_updateDa
     return false;
 }
 
-bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslRecViaBureau(const int _qsoId, const QDate &_updateDate)
 {
          //qDebug() <<Q_FUNC_INFO << " - " << QString::number (_qsoId) << "/" << _updateDate;
     QSqlQuery query;
     QString queryString;
-        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
     bool sqlOK = query.exec(queryString);
     query.finish();
     if (sqlOK)
@@ -1249,7 +1229,7 @@ bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDat
     return false;
 }
 
-bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDate, const bool _queueSentQSL)
+bool DataProxy_DuckDB::qslRecViaBureau(const int _qsoId, const QDate &_updateDate, const bool _queueSentQSL)
 {
          //qDebug() << Q_FUNC_INFO << " - " << _updateDate;
     QSqlQuery query;
@@ -1274,19 +1254,19 @@ bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDat
                     // NO ACTION REQUIRED, QSL IS ALREADY SENT
                           //qDebug() << Q_FUNC_INFO << " - QSL already requested";
                      //requestQSL = false;
-                                         queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                         queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
                 }
                 else
                 {
                          //qDebug() << Q_FUNC_INFO << " - Request QSL-1";
                     //requestQSL = true;
-                                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
                 }
             }
             else
             {
                      //qDebug() << Q_FUNC_INFO << " -Request QSL-2";
-                                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
                 //requestQSL = true;
             }
         }
@@ -1294,19 +1274,19 @@ bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDat
         {
                  //qDebug() << Q_FUNC_INFO << " -Request QSL-3";
             emit queryError(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
             //requestQSL = true;
         }
     }
     else
     {
         //requestQSL = false;
-                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
     }
     query.finish();
     sqlOK = query.exec(queryString);
 
-                        // queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                        // queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'B', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
     if (sqlOK)
     {
              //qDebug() << Q_FUNC_INFO << " - TRUE";
@@ -1326,12 +1306,12 @@ bool DataProxy_SQLite::qslRecViaBureau(const int _qsoId, const QDate &_updateDat
     return false;
 }
 
-bool DataProxy_SQLite::qslRecViaDirect(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslRecViaDirect(const int _qsoId, const QDate &_updateDate)
 {
          //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query;
     QString queryString;
-        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
     bool sqlOK = query.exec(queryString);
 
     if (sqlOK)
@@ -1349,7 +1329,7 @@ bool DataProxy_SQLite::qslRecViaDirect(const int _qsoId, const QDate &_updateDat
     return false;
 }
 
-bool DataProxy_SQLite::qslRecViaDirect(const int _qsoId, const QDate &_updateDate, const bool _queueSentQSL)
+bool DataProxy_DuckDB::qslRecViaDirect(const int _qsoId, const QDate &_updateDate, const bool _queueSentQSL)
 {
          //qDebug() << Q_FUNC_INFO << " - " << _updateDate;
     QSqlQuery query;
@@ -1372,30 +1352,30 @@ bool DataProxy_SQLite::qslRecViaDirect(const int _qsoId, const QDate &_updateDat
                 {
                     // NO ACTION REQUIRED, QSL IS ALREADY SENT
                           //qDebug() << Q_FUNC_INFO << " - QSL already requested";
-                                         queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                         queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
                 }
                 else
                 {
                          //qDebug() << Q_FUNC_INFO << " - Request QSL-1";
-                                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
                 }
             }
             else
             {
                      //qDebug() << Q_FUNC_INFO << " - Request QSL-2";
-                                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
             }
         }
         else
         {
             emit queryError(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
                  //qDebug() << Q_FUNC_INFO << " - Request QSL-3";
-                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                        queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qsl_sent='R', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
         }
     }
     else
     {
-                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                queryString = QString("UPDATE log SET qsl_rcvd = 'Y', qsl_rcvd_via = 'D', qslrdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
     }
     query.finish();
     sqlOK = query.exec(queryString);
@@ -1420,14 +1400,14 @@ bool DataProxy_SQLite::qslRecViaDirect(const int _qsoId, const QDate &_updateDat
 }
 
 
-bool DataProxy_SQLite::qslSentAsRequested(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslSentAsRequested(const int _qsoId, const QDate &_updateDate)
 {
     //TODO: Add some protection to the data before modifying
          //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query;
     QString queryString;
 
-        queryString = QString("UPDATE log SET qsl_sent = 'R', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_sent = 'R', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
          //qDebug() << Q_FUNC_INFO << " - " << queryString;
 
     bool sqlOK = query.exec(queryString);
@@ -1446,14 +1426,14 @@ bool DataProxy_SQLite::qslSentAsRequested(const int _qsoId, const QDate &_update
     return false;
 }
 
-bool DataProxy_SQLite::qslRecAsRequested(const int _qsoId, const QDate &_updateDate)
+bool DataProxy_DuckDB::qslRecAsRequested(const int _qsoId, const QDate &_updateDate)
 {
 //TODO: Add some protection to the data before modifying
     //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query;
     QString queryString;
         //Utilities util(Q_FUNC_INFO);
-        queryString = QString("UPDATE log SET qsl_rcvd = 'R', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+        queryString = QString("UPDATE log SET qsl_rcvd = 'R', qslsdate = '%1' WHERE id = '%2'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
          //qDebug() << Q_FUNC_INFO << " - " << queryString;
 
     bool sqlOK = query.exec(queryString);
@@ -1473,13 +1453,13 @@ bool DataProxy_SQLite::qslRecAsRequested(const int _qsoId, const QDate &_updateD
     return false;
 }
 
-bool DataProxy_SQLite::setClubLogSent(const int _qsoId, const QString &_st, const QDate &_updateDate)
+bool DataProxy_DuckDB::setClubLogSent(const int _qsoId, const QString &_st, const QDate &_updateDate)
 { // Updates the QSO with the ClubLog status & date
     QSqlQuery query;
     QString queryString;
         //Utilities util(Q_FUNC_INFO);
         queryString = QString("UPDATE log SET clublog_qso_upload_status = '%1', clublog_qso_upload_date = '%2' WHERE id = '%3'")
-                .arg(_st, util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                .arg(_st, util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
          //qDebug() << Q_FUNC_INFO << " - " << queryString;
     bool sqlOK = query.exec(queryString);
 
@@ -1498,7 +1478,7 @@ bool DataProxy_SQLite::setClubLogSent(const int _qsoId, const QString &_st, cons
     return false;
 }
 
-bool DataProxy_SQLite::setLoTWQSLRec (const int _qsoId, const QString &_st, const QDate &_updateDate)
+bool DataProxy_DuckDB::setLoTWQSLRec (const int _qsoId, const QString &_st, const QDate &_updateDate)
 {
     QSqlQuery query;
     QString queryString;
@@ -1512,7 +1492,7 @@ bool DataProxy_SQLite::setLoTWQSLRec (const int _qsoId, const QString &_st, cons
         return false;
     }
         queryString = QString("UPDATE log SET lotw_qsl_rcvd = '%1', lotw_qslrdate = '%2' WHERE id = '%3'")
-                .arg(_st, util->getDateSQLiteStringFromDate(_updateDate)).arg(_qsoId);
+                .arg(_st, util->getDateDBStringFromDate(_updateDate)).arg(_qsoId);
          //qDebug() << Q_FUNC_INFO << " -: " << queryString;
     bool sqlOK = query.exec(queryString);
 
@@ -1531,7 +1511,7 @@ bool DataProxy_SQLite::setLoTWQSLRec (const int _qsoId, const QString &_st, cons
     return false;
 }
 
-bool DataProxy_SQLite::isQSOConfirmed(const int _qsoId, const bool _checkPaper, const bool _checkLoTW)
+bool DataProxy_DuckDB::isQSOConfirmed(const int _qsoId, const bool _checkPaper, const bool _checkLoTW)
 { // Returns true if the QSO has been confirmed via paper and/or LoTW
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -1573,7 +1553,7 @@ bool DataProxy_SQLite::isQSOConfirmed(const int _qsoId, const bool _checkPaper, 
     }
 }
 
-bool DataProxy_SQLite::isQSLReceived(const int _qsoId)
+bool DataProxy_DuckDB::isQSLReceived(const int _qsoId)
 {
          //qDebug() << Q_FUNC_INFO << " -" << QString::number(_qsoId);
     QSqlQuery query;
@@ -1615,7 +1595,7 @@ bool DataProxy_SQLite::isQSLReceived(const int _qsoId)
     return false;
 }
 
-bool DataProxy_SQLite::isQSLSent(const int _qsoId)
+bool DataProxy_DuckDB::isQSLSent(const int _qsoId)
 {
          //qDebug() << Q_FUNC_INFO << " - " << QString::number(_qsoId);
     QSqlQuery query;
@@ -1657,7 +1637,7 @@ bool DataProxy_SQLite::isQSLSent(const int _qsoId)
     //return false;
 }
 
-int DataProxy_SQLite::getBandFromId(const int _qsoId)
+int DataProxy_DuckDB::getBandFromId(const int _qsoId)
 {
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -1687,7 +1667,7 @@ int DataProxy_SQLite::getBandFromId(const int _qsoId)
     return -1;
 }
 
-int DataProxy_SQLite::getModeFromId(const int _qsoId)
+int DataProxy_DuckDB::getModeFromId(const int _qsoId)
 {
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -1717,7 +1697,7 @@ int DataProxy_SQLite::getModeFromId(const int _qsoId)
     return -1;
 }
 
-int DataProxy_SQLite::getDXCCFromId(const int _qsoId)
+int DataProxy_DuckDB::getDXCCFromId(const int _qsoId)
 {
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -1747,7 +1727,7 @@ int DataProxy_SQLite::getDXCCFromId(const int _qsoId)
     return -1;
 }
 
-int DataProxy_SQLite::getCQZFromId(const int _qsoId)
+int DataProxy_DuckDB::getCQZFromId(const int _qsoId)
 {
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -1777,7 +1757,7 @@ int DataProxy_SQLite::getCQZFromId(const int _qsoId)
     return -1;
 }
 
-QList<int> DataProxy_SQLite::getBandModeDXCCCQZlogIDFromId(const int _qsoId)
+QList<int> DataProxy_DuckDB::getBandModeDXCCCQZlogIDFromId(const int _qsoId)
 {
     QList<int> result;
     result.clear();
@@ -1853,7 +1833,7 @@ QList<int> DataProxy_SQLite::getBandModeDXCCCQZlogIDFromId(const int _qsoId)
     return result;
 }
 
-QString DataProxy_SQLite::getCallFromId(const int _qsoId)
+QString DataProxy_DuckDB::getCallFromId(const int _qsoId)
 {
          //qDebug() << Q_FUNC_INFO << " -;
     QSqlQuery query;
@@ -1885,7 +1865,7 @@ QString DataProxy_SQLite::getCallFromId(const int _qsoId)
 }
 
 
-QStringList DataProxy_SQLite::getClubLogRealTimeFromId(const int _qsoId)
+QStringList DataProxy_DuckDB::getClubLogRealTimeFromId(const int _qsoId)
 {
     //qDebug() << Q_FUNC_INFO << " - " << QString::number(_qsoId);
 /* Return a QStringList with 16 fields with these data:
@@ -1969,7 +1949,7 @@ LOTW_QSL_RCVD, QSL_SENT, DXCC, PROP_MODE, CREDIT_GRANTED
                 QString aux;
                 nameCol = rec.indexOf("qso_date");
                                 //Utilities util(Q_FUNC_INFO);
-                                aux = util->getADIFDateFromQDateTime(util->getDateTimeFromSQLiteString((query.value(nameCol)).toString()));
+                                aux = util->getADIFDateFromQDateTime(util->getDateTimeFromDBString((query.value(nameCol)).toString()));
                 if (aux.length()<1)
                 {
                     query.finish();
@@ -1977,7 +1957,7 @@ LOTW_QSL_RCVD, QSL_SENT, DXCC, PROP_MODE, CREDIT_GRANTED
                     return QStringList();
                 }
                 dataC << aux;
-                                aux = util->getADIFTimeFromQDateTime(util->getDateTimeFromSQLiteString((query.value(nameCol)).toString()));
+                                aux = util->getADIFTimeFromQDateTime(util->getDateTimeFromDBString((query.value(nameCol)).toString()));
                 if (aux.length()<1)
                 {
                     query.finish();
@@ -1988,10 +1968,10 @@ LOTW_QSL_RCVD, QSL_SENT, DXCC, PROP_MODE, CREDIT_GRANTED
                 dataC << aux;
                 //dataC << (query.value(nameCol)).toString();
                 nameCol = rec.indexOf("qslrdate");
-                                dataC << util->getADIFDateFromQDate( util->getDateFromSQliteString((query.value(nameCol)).toString()) );
+                                dataC << util->getADIFDateFromQDate( util->getDateFromDBString((query.value(nameCol)).toString()) );
                 //dataC << (query.value(nameCol)).toString();
                 nameCol = rec.indexOf("qslsdate");
-                                dataC << util->getADIFDateFromQDate( util->getDateFromSQliteString((query.value(nameCol)).toString()) );
+                                dataC << util->getADIFDateFromQDate( util->getDateFromDBString((query.value(nameCol)).toString()) );
                 //dataC << (query.value(nameCol)).toString();
 
                 nameCol = rec.indexOf("call");
@@ -2092,7 +2072,7 @@ LOTW_QSL_RCVD, QSL_SENT, DXCC, PROP_MODE, CREDIT_GRANTED
     return QStringList();
 }
 
-QStringList DataProxy_SQLite::getFilteredLocators(const QString &_band, const QString &_mode, const QString &_prop, const QString &_sat, bool _confirmed)
+QStringList DataProxy_DuckDB::getFilteredLocators(const QString &_band, const QString &_mode, const QString &_prop, const QString &_sat, bool _confirmed)
 {
     //qDebug() << Q_FUNC_INFO << " - band: " << _band;
     //qDebug() << Q_FUNC_INFO << " - mode: " << _mode;
@@ -2189,7 +2169,7 @@ QStringList DataProxy_SQLite::getFilteredLocators(const QString &_band, const QS
     return grids;
 }
 
-QVariantList DataProxy_SQLite::getQSOsForLocator(const QString &_locator, const QString &_band, const QString &_mode, const QString &_prop, const QString &_sat, bool _confirmed)
+QVariantList DataProxy_DuckDB::getQSOsForLocator(const QString &_locator, const QString &_band, const QString &_mode, const QString &_prop, const QString &_sat, bool _confirmed)
 {
     QVariantList result;
     if (_locator.isEmpty())
@@ -2258,7 +2238,7 @@ QVariantList DataProxy_SQLite::getQSOsForLocator(const QString &_locator, const 
     return result;
 }
 
-bool DataProxy_SQLite::isNewGridOnBand(const QString &_grid, const int _bandId, const int _logNumber, const QString &_prop, const int _excludeQsoId)
+bool DataProxy_DuckDB::isNewGridOnBand(const QString &_grid, const int _bandId, const int _logNumber, const QString &_prop, const int _excludeQsoId)
 {
     //qDebug() << Q_FUNC_INFO << " - grid: " << _grid << " bandId: " << _bandId << " log: " << _logNumber << " prop: " << _prop << " exclude: " << _excludeQsoId;
     logEvent(Q_FUNC_INFO, "Start", Devel);
@@ -2317,7 +2297,7 @@ bool DataProxy_SQLite::isNewGridOnBand(const QString &_grid, const int _bandId, 
     return false;
 }
 
-bool DataProxy_SQLite::QRZCOMModifyFullLog(const int _currentLog)
+bool DataProxy_DuckDB::QRZCOMModifyFullLog(const int _currentLog)
 {
     //qDebug() << Q_FUNC_INFO << " -" << QString::number(_currentLog);
 
@@ -2329,12 +2309,12 @@ bool DataProxy_SQLite::QRZCOMModifyFullLog(const int _currentLog)
     bool sqlOK;
     QSqlQuery query;
         //Utilities util(Q_FUNC_INFO);
-     queryString = QString("UPDATE log SET qrzcom_qso_upload_status = 'M', qrzcom_qso_upload_date = '%1'").arg(util->getDateSQLiteStringFromDate(QDate::currentDate()));
+     queryString = QString("UPDATE log SET qrzcom_qso_upload_status = 'M', qrzcom_qso_upload_date = '%1'").arg(util->getDateDBStringFromDate(QDate::currentDate()));
    sqlOK = query.exec(queryString);
    query.finish();
    if (sqlOK)
    {
-       //qDebug() << " DataProxy_SQLite::QRZCOMModifyFullLog: END TRUE";
+       //qDebug() << " DataProxy_DuckDB::QRZCOMModifyFullLog: END TRUE";
        return true;
    }
    else
@@ -2348,7 +2328,7 @@ bool DataProxy_SQLite::QRZCOMModifyFullLog(const int _currentLog)
    //return false;
 }
 
-bool DataProxy_SQLite::QRZCOMSentQSOs(const QList<int> &_qsos)
+bool DataProxy_DuckDB::QRZCOMSentQSOs(const QList<int> &_qsos)
 {
     //qDebug() << Q_FUNC_INFO << " -" << QString::number(_qsos.count());
     if (_qsos.count() < 1)
@@ -2363,7 +2343,7 @@ bool DataProxy_SQLite::QRZCOMSentQSOs(const QList<int> &_qsos)
     {
           //qDebug() << Q_FUNC_INFO << " - updating QSO: " << QString::number(_qsos.at(i));
                  queryString = QString("UPDATE log SET qrzcom_qso_upload_status = 'Y', qrzcom_qso_upload_date = '%1' WHERE id='%2'")
-                         .arg(util->getDateSQLiteStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
+                         .arg(util->getDateDBStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
          sqlOK = query.exec(queryString);
          query.finish();
          if (sqlOK)
@@ -2382,7 +2362,7 @@ bool DataProxy_SQLite::QRZCOMSentQSOs(const QList<int> &_qsos)
 }
 
 
-bool DataProxy_SQLite::clublogSentQSOs(const QList<int> &_qsos)
+bool DataProxy_DuckDB::clublogSentQSOs(const QList<int> &_qsos)
 {
     //qDebug() << Q_FUNC_INFO << " -" << QString::number(_qsos.count());
     if (_qsos.count() < 1)
@@ -2398,7 +2378,7 @@ bool DataProxy_SQLite::clublogSentQSOs(const QList<int> &_qsos)
           //qDebug() << Q_FUNC_INFO << " - updating QSO: " << QString::number(_qsos.at(i));
 
                  queryString = QString("UPDATE log SET clublog_qso_upload_status = 'Y', clublog_qso_upload_date = '%1' WHERE id='%2'")
-                         .arg(util->getDateSQLiteStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
+                         .arg(util->getDateDBStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
          sqlOK = query.exec(queryString);
          query.finish();
          if (sqlOK)
@@ -2416,7 +2396,7 @@ bool DataProxy_SQLite::clublogSentQSOs(const QList<int> &_qsos)
     return true;
 }
 
-bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
+bool DataProxy_DuckDB::clublogModifyFullLog(const int _currentLog)
  {
      //qDebug() << Q_FUNC_INFO << " -" << QString::number(_currentLog);
 
@@ -2428,7 +2408,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
      bool sqlOK;
      QSqlQuery query;
         //Utilities util(Q_FUNC_INFO);
-        queryString = QString("UPDATE log SET clublog_qso_upload_status = 'M', clublog_qso_upload_date = '%1'").arg(util->getDateSQLiteStringFromDate(QDate::currentDate()));
+        queryString = QString("UPDATE log SET clublog_qso_upload_status = 'M', clublog_qso_upload_date = '%1'").arg(util->getDateDBStringFromDate(QDate::currentDate()));
     sqlOK = query.exec(queryString);
     query.finish();
     if (sqlOK)
@@ -2446,7 +2426,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
     //return false;
  }
 
- bool DataProxy_SQLite::eQSLModifyFullLog(const int _currentLog)
+ bool DataProxy_DuckDB::eQSLModifyFullLog(const int _currentLog)
  {
      //qDebug() << Q_FUNC_INFO << " -" << QString::number(_currentLog);
 
@@ -2458,7 +2438,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
      bool sqlOK;
      QSqlQuery query;
         //Utilities util(Q_FUNC_INFO);
-        queryString = QString("UPDATE log SET eqsl_qsl_sent = 'Q', eqsl_qslsdate = '%1'").arg(util->getDateSQLiteStringFromDate(QDate::currentDate()));
+        queryString = QString("UPDATE log SET eqsl_qsl_sent = 'Q', eqsl_qslsdate = '%1'").arg(util->getDateDBStringFromDate(QDate::currentDate()));
     sqlOK = query.exec(queryString);
     query.finish();
     if (sqlOK)
@@ -2475,7 +2455,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
        //qDebug() << Q_FUNC_INFO << " -: END TRUE" ;
  }
 
- bool DataProxy_SQLite::eQSLSentQSOs(const QList<int> &_qsos)
+ bool DataProxy_DuckDB::eQSLSentQSOs(const QList<int> &_qsos)
  {
      //qDebug() << Q_FUNC_INFO << " -" << QString::number(_qsos.count());
      if (_qsos.count() < 1)
@@ -2492,7 +2472,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
 
 
           queryString = QString("UPDATE log SET eqsl_qsl_sent = 'Y', eqsl_qslsdate = '%1' WHERE id='%2'")
-                  .arg(util->getDateSQLiteStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
+                  .arg(util->getDateDBStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
           sqlOK = query.exec(queryString);
           query.finish();
           if (sqlOK)
@@ -2512,7 +2492,7 @@ bool DataProxy_SQLite::clublogModifyFullLog(const int _currentLog)
 
 
 
-bool DataProxy_SQLite::addQSOFromWSJTX (const QString &_dxcall, const QString &_mode, const QString &_band, const double _freq,
+bool DataProxy_DuckDB::addQSOFromWSJTX (const QString &_dxcall, const QString &_mode, const QString &_band, const double _freq,
                       const QString &_mygrid, const QString &_dxgrid,
                       const QString &_rstTX, const QString &_rstRX, const QString &_sRX, const QString &_sTX,
                       const QString &_comment,
@@ -2558,7 +2538,7 @@ bool DataProxy_SQLite::addQSOFromWSJTX (const QString &_dxcall, const QString &_
     return (addQSO(qso)>0);
 }
 
-int DataProxy_SQLite::addQSO(QSO &_qso)
+int DataProxy_DuckDB::addQSO(QSO &_qso)
 {
     if (!_qso.isComplete())
         return -1;
@@ -2592,17 +2572,21 @@ int DataProxy_SQLite::addQSO(QSO &_qso)
     {
         if (isInsert)
         {
-            const int newId = query.lastInsertId().toInt();
-            return (newId > 0) ? newId : getLastInsertedQSO();
+            // INSERT ... RETURNING id: the id the sequence has just given to the QSO.
+            int newId = -1;
+            if (query.next())
+                newId = query.value(0).toInt();
+            query.finish();
+            return (newId > 0) ? newId : -2;
         }
+        query.finish();
         return _qso.getQSOid();
     }
 
-    // Duplicate detection: UNIQUE constraint (code 19) is not a real error,
+    // Duplicate detection: a UNIQUE constraint violation is not a real error,
     // the duplicate cache should have caught it first, but handle it silently here as fallback.
     const QSqlError sqlError = query.lastError();
-    if (sqlError.nativeErrorCode() == QLatin1String("19") ||
-        sqlError.databaseText().contains(QLatin1String("UNIQUE constraint failed"), Qt::CaseInsensitive))
+    if (DuckDBDriver::isConstraintViolation(sqlError))
     {
         return -2;  // Silent duplicate — no queryError emitted
     }
@@ -2612,7 +2596,38 @@ int DataProxy_SQLite::addQSO(QSO &_qso)
     return -2;
 }
 
-QString DataProxy_SQLite::getAddQueryString()
+// profile_id / variant_id of a QSO come from its station callsign. DuckDB has no triggers,
+// so the one place that writes a QSO sets them.
+void DataProxy_DuckDB::bindProfile(QSqlQuery &query, const QString &stationCallsign)
+{
+    const QString key = stationCallsign.trimmed().toUpper();
+    int profileId = -1;
+    int variantId = -1;
+    if (!key.isEmpty())
+    {
+        if (m_profileCacheGen != ProfileManager::generation())
+        {
+            m_profileCache.clear();
+            m_profileCacheGen = ProfileManager::generation();
+        }
+        const auto it = m_profileCache.constFind(key);
+        if (it != m_profileCache.constEnd())
+        {
+            profileId = it->first;
+            variantId = it->second;
+        }
+        else
+        {
+            ProfileManager profiles;
+            if (profiles.resolveStation(key, &profileId, &variantId))
+                m_profileCache.insert(key, qMakePair(profileId, variantId));
+        }
+    }
+    query.bindValue(":profile_id", profileId > 0 ? QVariant(profileId) : QVariant());
+    query.bindValue(":variant_id", variantId > 0 ? QVariant(variantId) : QVariant());
+}
+
+QString DataProxy_DuckDB::getAddQueryString()
 {
     return QString( "INSERT INTO log ("
                    "qso_date, call, rst_sent, rst_rcvd, bandid, modeid, cqz, ituz, dxcc, address, age, altitude, cnty, comment, a_index, ant_az, ant_el, "
@@ -2629,7 +2644,8 @@ QString DataProxy_SQLite::getAddQueryString()
                    "notes, nr_bursts, nr_pings, operator, owner_callsign, pfx, pota_ref, precedence, prop_mode, public_key, qrzcom_qso_upload_date, "
                    "qrzcom_qso_upload_status, qslmsg, qslrdate, qslsdate, qsl_rcvd, qsl_sent, qsl_rcvd_via, qsl_sent_via, qsl_via, qso_complete, qso_random, "
                    "qth, region, rig, rx_pwr, sat_mode, sat_name, sfi, sig, sig_info, silent_key, skcc, sota_ref, srx_string, srx, stx_string, stx, state, "
-                   "station_callsign, submode, swl, uksmg, usaca_counties, ve_prov, wwff_ref, vucc_grids, ten_ten, tx_pwr, web, qso_date_off, marked, lognumber) "
+                   "station_callsign, submode, swl, uksmg, usaca_counties, ve_prov, wwff_ref, vucc_grids, ten_ten, tx_pwr, web, qso_date_off, marked, lognumber, "
+                   "profile_id, variant_id) "
                    "VALUES ("
                    ":qso_date, :call, :rst_sent, :rst_rcvd, :bandid, :modeid, :cqz, :ituz, :dxcc, :address, :age, :altitude, :cnty, :comment, :a_index, :ant_az, :ant_el, "
                    ":ant_path, :arrl_sect, :award_submitted, :award_granted, :band_rx, :checkcontest, :class, :clublog_qso_upload_date, :clublog_qso_upload_status, :cont, "
@@ -2643,10 +2659,10 @@ QString DataProxy_SQLite::getAddQueryString()
                    ":qrzcom_qso_upload_status, :qslmsg, :qslrdate, :qslsdate, :qsl_rcvd, :qsl_sent, :qsl_rcvd_via, :qsl_sent_via, :qsl_via, :qso_complete, :qso_random, "
                    ":qth, :region, :rig, :rx_pwr, :sat_mode, :sat_name, :sfi, :sig, :sig_info, :silent_key, :skcc, :sota_ref, :srx_string, :srx, :stx_string, :stx, :state, "
                    ":station_callsign, :submode, :swl, :uksmg, :usaca_counties, :ve_prov, :wwff_ref, :vucc_grids, :ten_ten, :tx_pwr, :web, :qso_date_off, "
-                   ":marked, :lognumber)" );
+                   ":marked, :lognumber, :profile_id, :variant_id) RETURNING id" );
 }
 
-QString DataProxy_SQLite::getModifyQueryString()
+QString DataProxy_DuckDB::getModifyQueryString()
 {
     return QString("UPDATE log SET call = :call, qso_date = :qso_date, rst_sent = :rst_sent, rst_rcvd = :rst_rcvd, "
                    "bandid = :bandid, modeid = :modeid, cqz = :cqz, ituz = :ituz, dxcc = :dxcc, address = :address, "
@@ -2684,258 +2700,12 @@ QString DataProxy_SQLite::getModifyQueryString()
                    "sota_ref = :sota_ref, srx_string = :srx_string, srx = :srx, stx_string = :stx_string, stx = :stx, "
                    "state = :state, station_callsign = :station_callsign, submode = :submode, swl = :swl, uksmg = :uksmg, "
                    "usaca_counties = :usaca_counties, ve_prov = :ve_prov, wwff_ref = :wwff_ref, vucc_grids = :vucc_grids, ten_ten = :ten_ten, "
-                   "tx_pwr = :tx_pwr, web = :web, qso_date_off = :qso_date_off, marked = :marked, lognumber = :lognumber "
+                   "tx_pwr = :tx_pwr, web = :web, qso_date_off = :qso_date_off, marked = :marked, lognumber = :lognumber, "
+                   "profile_id = :profile_id, variant_id = :variant_id "
                    "WHERE id = :id");
 }
 
-QSqlQuery DataProxy_SQLite::getPreparedQuery(const QString &_s, const QSO &_qso)
-{
-    QSet<QString> qsl_rcvd_dates_set;
-    qsl_rcvd_dates_set.insert("Y");
-    qsl_rcvd_dates_set.insert("I");
-    qsl_rcvd_dates_set.insert("V");
-
-    QSet<QString> qsl_sent_dates_set;
-    qsl_sent_dates_set.insert("Y");
-    qsl_sent_dates_set.insert("Q");
-    qsl_sent_dates_set.insert("I");
-
-    QSqlQuery query;
-
-    //qDebug() << Q_FUNC_INFO << " - Start ";
-    //qDebug() << Q_FUNC_INFO << " - queryString: " << _s;
-
-    query.clear ();
-    if (!query.prepare (_s))
-    {
-        //qDebug() << Q_FUNC_INFO << " - Query not prepared-3285";
-        query.clear ();
-        return query;
-    }
-    //qDebug() << Q_FUNC_INFO << " - Starting to bind values...";
-    Utilities util(Q_FUNC_INFO);
-   //qDebug() << Q_FUNC_INFO << " - QSO Date: " << util.getDateTimeSQLiteStringFromDateTime (_qso.getDateTimeOn());
-    query.bindValue(":qso_date", util.getDateTimeSQLiteStringFromDateTime (_qso.getDateTimeOn()));
-    query.bindValue(":call", _qso.getCall());
-    query.bindValue(":rst_sent", _qso.getRSTTX());
-    query.bindValue(":rst_rcvd", _qso.getRSTRX());
-    //query.bindValue(":bandid", _qso.getBandIdFromBandName(false));
-    query.bindValue(":bandid", getIdFromBandName(_qso.getBand()));
-    //query.bindValue(":modeid", _qso.getModeIdFromModeName());
-    query.bindValue(":modeid", getIdFromModeName(_qso.getMode()));
-    query.bindValue(":submode", getSubModeIdFromQSO(_qso));
-    query.bindValue(":cqz", _qso.getCQZone());
-    query.bindValue(":ituz", _qso.getItuZone());
-    query.bindValue(":dxcc", _qso.getDXCC());
-    query.bindValue(":address", _qso.getAddress());
-    Adif adif(Q_FUNC_INFO);
-    if (adif.isValidAge(_qso.getAge()))
-        query.bindValue(":age", _qso.getAge());
-    query.bindValue(":altitude", _qso.getAltitude());
-    if (adif.isValidA_Index(_qso.getA_Index()))
-        query.bindValue(":a_index", _qso.getA_Index());
-    if (adif.isValidAnt_AZ(_qso.getAnt_az()))
-        query.bindValue(":ant_az", _qso.getAnt_az());
-    if (adif.isValidAnt_EL((_qso.getAnt_el())))
-        query.bindValue(":ant_el", _qso.getAnt_el());
-
-    query.bindValue(":ant_path", _qso.getAnt_Path());
-    query.bindValue(":arrl_sect", _qso.getARRL_Sect());
-    query.bindValue(":award_submitted", _qso.getAwardSubmitted ());
-    query.bindValue(":award_granted", _qso.getAwardGranted ());
-    //query.bindValue(":band_rx", _qso.getBandIdFromBandName(true));
-    query.bindValue(":band_rx", getIdFromBandName(_qso.getBandRX()));
-
-    query.bindValue(":checkcontest", _qso.getCheck());
-    query.bindValue(":class", _qso.getClass());
-
-    query.bindValue(":cnty", _qso.getCounty());
-    query.bindValue(":comment", _qso.getComment());
-    query.bindValue(":cont", _qso.getContinent ());
-    query.bindValue(":contacted_op", _qso.getContactedOperator());
-    query.bindValue(":contest_id", _qso.getContestID());
-    query.bindValue(":country", _qso.getCountry());
-    query.bindValue(":credit_submitted", _qso.getCreditSubmitted());
-    query.bindValue(":credit_granted,", _qso.getCreditGranted());
-    query.bindValue(":darc_dok", _qso.getDarcDok ());
-    if (adif.isValidDistance(_qso.getDistance()))
-        query.bindValue(":distance", _qso.getDistance());
-    query.bindValue(":email", _qso.getEmail());
-    query.bindValue(":eq_call", _qso.getEQ_Call());
-
-
-    if (adif.isValidFISTS(_qso.getFists()))
-        query.bindValue(":fists", _qso.getFists ());
-    if (adif.isValidFISTS(_qso.getFistsCC()))
-        query.bindValue(":fists_cc", _qso.getFistsCC ());
-
-    query.bindValue(":force_init", util.boolToCharToSQLite (_qso.getForceInit()));
-    query.bindValue(":freq_tx", _qso.getFreqTX());
-    query.bindValue(":freq_rx", _qso.getFreqRX());
-    query.bindValue(":gridsquare", _qso.getGridSquare());
-    query.bindValue(":gridsquare_ext", _qso.getGridSquare_ext());
-
-    query.bindValue(":iota", _qso.getIOTA());
-    if (adif.isValidIOTA_islandID(_qso.getIotaID()))
-        query.bindValue(":iota_island_id", _qso.getIotaID());
-    if (adif.isValidK_Index(_qso.getK_Index()))
-        query.bindValue(":k_index", _qso.getK_Index());
-    query.bindValue(":lat", _qso.getLatitude());
-    query.bindValue(":lon", _qso.getLongitude());
-
-    query.bindValue(":clublog_qso_upload_date", util.getDateSQLiteStringFromDate(_qso.getClubLogDate()));
-    query.bindValue(":clublog_qso_upload_status", _qso.getClubLogStatus());
-
-    query.bindValue(":hrdlog_qso_upload_date", _qso.getHRDUpdateDate ());
-    query.bindValue(":hrdlog_qso_upload_status", _qso.getHRDLogStatus ());
-
-    query.bindValue(":hamlogeu_qso_upload_date", _qso.getHamLogEUUpdateDate());
-    query.bindValue(":hamlogeu_qso_upload_status", _qso.getHamLogEUStatus());
-    query.bindValue(":hamqth_qso_upload_date", _qso.getHamQTHUpdateDate());
-    query.bindValue(":hamqth_qso_upload_status", _qso.getHamQTHStatus());
-
-
-    query.bindValue(":eqsl_qsl_rcvd", _qso.getEQSLQSL_RCVD());
-    if (qsl_rcvd_dates_set.contains(_qso.getEQSLQSL_RCVD()))
-        query.bindValue(":eqsl_qslrdate", util.getDateSQLiteStringFromDate(_qso.getEQSLQSLRDate()));
-
-    //qDebug() << Q_FUNC_INFO << "- eqsl_qsl_sent: " << getEQSLQSL_SENT();
-    query.bindValue(":eqsl_qsl_sent", _qso.getEQSLQSL_SENT());
-
-    if (qsl_sent_dates_set.contains(_qso.getEQSLQSL_SENT()))
-        query.bindValue(":eqsl_qslsdate", util.getDateSQLiteStringFromDate(_qso.getEQSLQSLSDate()));
-
-    query.bindValue(":qsl_rcvd", _qso.getQSL_RCVD());
-    if (qsl_rcvd_dates_set.contains(_qso.getQSL_RCVD()))
-        query.bindValue(":qslrdate", util.getDateSQLiteStringFromDate(_qso.getQSLRDate()));
-
-    query.bindValue(":qsl_sent", _qso.getQSL_SENT());
-    if (qsl_sent_dates_set.contains(_qso.getQSL_SENT()))
-        query.bindValue(":qslsdate", util.getDateSQLiteStringFromDate(_qso.getQSLSDate()));
-
-    query.bindValue(":lotw_qsl_rcvd", _qso.getLoTWQSL_RCVD());
-    if (qsl_rcvd_dates_set.contains(_qso.getLoTWQSL_RCVD()))
-        query.bindValue(":lotw_qslrdate", util.getDateSQLiteStringFromDate(_qso.getLoTWQSLRDate()));
-
-    query.bindValue(":lotw_qsl_sent", _qso.getLoTWQSL_SENT());
-    if (qsl_sent_dates_set.contains(_qso.getLoTWQSL_SENT()))
-        query.bindValue(":lotw_qslsdate", util.getDateSQLiteStringFromDate(_qso.getLoTWQSLSDate()));
-
-
-    query.bindValue(":qrzcom_qso_upload_date", util.getDateSQLiteStringFromDate(_qso.getQRZCOMDate ()));
-    query.bindValue(":qrzcom_qso_upload_status", _qso.getQRZCOMStatus ());
-
-    if (adif.isValidNRBursts(_qso.getMaxBursts()))
-        query.bindValue(":max_bursts", _qso.getMaxBursts());
-    query.bindValue(":ms_shower", _qso.getMsShower());
-    query.bindValue(":my_altitude", _qso.getMyAltitude());
-    query.bindValue(":my_antenna", _qso.getMyAntenna());
-    query.bindValue(":my_arrl_sect", _qso.getMyARRL_Sect());
-    query.bindValue(":my_city", _qso.getMyCity());
-
-    query.bindValue(":my_cnty", _qso.getMyCounty());
-    query.bindValue(":my_country", _qso.getMyCountry());
-    query.bindValue(":my_cq_zone", _qso.getMyCQZone());
-    query.bindValue(":my_dxcc", _qso.getMyDXCC ());
-    query.bindValue(":my_fists", _qso.getMyFists ());
-    query.bindValue(":my_gridsquare", _qso.getMyGridSquare());
-    query.bindValue(":my_gridsquare_ext", _qso.getMyGridSquare_ext());
-    query.bindValue(":my_iota", _qso.getMyIOTA());
-    if (adif.isValidIOTA_islandID(_qso.getMyIotaID()))
-        query.bindValue(":my_iota_island_id", _qso.getMyIotaID());
-    query.bindValue(":my_itu_zone", _qso.getMyITUZone ());
-    query.bindValue(":my_lat", _qso.getMyLatitude());
-    query.bindValue(":my_lon", _qso.getMyLongitude());
-    query.bindValue(":my_name", _qso.getMyName());
-    query.bindValue(":my_pota_ref", _qso.getMyPOTA_Ref());
-
-    query.bindValue(":my_postal_code", _qso.getMyPostalCode ());
-    query.bindValue(":my_rig", _qso.getMyRig());
-
-    query.bindValue(":my_sig", _qso.getMySig());
-    query.bindValue(":my_sig_info", _qso.getMySigInfo());
-    query.bindValue(":my_sota_ref", _qso.getMySOTA_REF());
-    query.bindValue(":my_state", _qso.getMyState());
-    query.bindValue(":my_street", _qso.getMyStreet());
-    query.bindValue(":my_usaca_counties", _qso.getMyUsacaCounties ());
-    query.bindValue(":my_wwff_ref", _qso.getMyWWFF_Ref());
-    query.bindValue(":my_vucc_grids", _qso.getMyVUCCGrids());
-    query.bindValue(":name", _qso.getName());
-    query.bindValue(":notes", _qso.getNotes());
-    if (adif.isValidNRBursts(_qso.getNrBursts()))
-        query.bindValue(":nr_bursts", _qso.getNrBursts());
-    if (adif.isValidPings(_qso.getNrPings()))
-        query.bindValue(":nr_pings", _qso.getNrPings());
-    query.bindValue(":operator", _qso.getOperatorCallsign());
-    query.bindValue(":owner_callsign", _qso.getOwnerCallsign());
-    query.bindValue(":pfx", _qso.getPrefix());
-
-    query.bindValue(":pota_ref", _qso.getPOTA_Ref());
-    query.bindValue(":precedence", _qso.getPrecedence());
-    query.bindValue(":prop_mode", _qso.getPropMode());
-    query.bindValue(":public_key", _qso.getPublicKey());
-
-
-    query.bindValue(":qslmsg", _qso.getQSLMsg());
-
-
-    query.bindValue(":qsl_rcvd_via", _qso.getQSLRecVia());
-    query.bindValue(":qsl_sent_via", _qso.getQSLSentVia());
-    query.bindValue(":qsl_via", _qso.getQSLVia());
-    if (adif.isValidQSO_COMPLETE(_qso.getQSOComplete()))
-        query.bindValue(":qso_complete", _qso.getQSOComplete());
-    query.bindValue(":qso_random", util.boolToCharToSQLite (_qso.getQSORandom()));
-    query.bindValue(":qth", _qso.getQTH());
-    query.bindValue(":region", _qso.getRegion ());
-    query.bindValue(":rig", _qso.getRig ());
-    if (adif.isValidPower(_qso.getRXPwr()))
-        query.bindValue(":rx_pwr", _qso.getRXPwr());
-    if (_qso.getPropMode() == "SAT")
-    {
-        query.bindValue(":sat_mode", _qso.getSatMode());
-        query.bindValue(":sat_name", _qso.getSatName());
-    }
-    if (adif.isValidSFI(_qso.getSFI()))
-        query.bindValue(":sfi", _qso.getSFI());
-    query.bindValue(":sig", _qso.getSIG());
-    query.bindValue(":sig_info", _qso.getSIG_INFO ());
-    query.bindValue(":silent_key", util.boolToCharToSQLite (_qso.getSilentKey ()));
-    query.bindValue(":skcc", _qso.getSkcc ());
-
-    query.bindValue(":sota_ref", _qso.getSOTA_REF());
-    query.bindValue(":srx_string", _qso.getSrxString());
-    if (adif.isValidSRX(_qso.getSrx()))
-        query.bindValue(":srx", _qso.getSrx());
-    query.bindValue(":stx_string", _qso.getStxString());
-    if (adif.isValidSTX(_qso.getStx()))
-        query.bindValue(":stx", _qso.getStx());
-    query.bindValue(":state", _qso.getState());
-    query.bindValue(":station_callsign", _qso.getStationCallsign());
-
-    query.bindValue(":swl", util.boolToCharToSQLite (_qso.getSwl()));
-    if (adif.isValidUKSMG(_qso.getUksmg()))
-        query.bindValue(":uksmg", _qso.getUksmg ());
-    query.bindValue(":usaca_counties", _qso.getUsacaCounties ());
-    query.bindValue(":ve_prov", _qso.getVeProv ());
-    query.bindValue(":wwff_ref", _qso.getWWFF_Ref());
-    query.bindValue(":vucc_grids", _qso.getVUCCGrids());
-    if (adif.isValidTenTen(_qso.getTenTen()))
-        query.bindValue(":ten_ten", _qso.getTenTen());
-    if (adif.isValidPower(_qso.getTXPwr()))
-        query.bindValue(":tx_pwr", _qso.getTXPwr());
-    query.bindValue(":web", _qso.getWeb());
-    query.bindValue(":qso_date_off", util.getDateTimeSQLiteStringFromDateTime(_qso.getDateTimeOff()));
-    query.bindValue(":lognumber", _qso.getLogId());
-
-    // qVariantList list = query.boundValues();
-    //for (int i = 0; i < list.size(); ++i)
-    //qDebug() << Q_FUNC_INFO << QString(": %1").arg(i) << "/ " << list.at(i).toString().toUtf8().data() << "\n";
-
-    //qDebug() << Q_FUNC_INFO << " - END";
-    return query;
-}
-
-void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
+void DataProxy_DuckDB::bindQSOValues(QSqlQuery &query, const QSO &_qso)
 {
     static const QSet<QString> qsl_rcvd_dates_set = {"Y", "I", "V"};
     static const QSet<QString> qsl_sent_dates_set = {"Y", "Q", "I"};
@@ -2952,8 +2722,8 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
 
     //qDebug() << Q_FUNC_INFO << " - Starting to bind values...";
     //Utilities util(Q_FUNC_INFO);
-   //qDebug() << Q_FUNC_INFO << " - QSO Date: " << util.getDateTimeSQLiteStringFromDateTime (_qso.getDateTimeOn());
-    query.bindValue(":qso_date", util.getDateTimeSQLiteStringFromDateTime (_qso.getDateTimeOn()));
+   //qDebug() << Q_FUNC_INFO << " - QSO Date: " << util.getDateTimeDBStringFromDateTime (_qso.getDateTimeOn());
+    query.bindValue(":qso_date", util.getDateTimeDBStringFromDateTime (_qso.getDateTimeOn()));
     query.bindValue(":call", _qso.getCall());
     query.bindValue(":rst_sent", _qso.getRSTTX());
     query.bindValue(":rst_rcvd", _qso.getRSTRX());
@@ -3007,7 +2777,7 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
     if (adif.isValidFISTS(_qso.getFistsCC()))
         query.bindValue(":fists_cc", _qso.getFistsCC ());
 
-    query.bindValue(":force_init", util.boolToCharToSQLite (_qso.getForceInit()));
+    query.bindValue(":force_init", util.boolToCharToDB (_qso.getForceInit()));
     query.bindValue(":freq_tx", _qso.getFreqTX());
     query.bindValue(":freq_rx", _qso.getFreqRX());
     query.bindValue(":gridsquare", _qso.getGridSquare());
@@ -3021,7 +2791,7 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
     query.bindValue(":lat", _qso.getLatitude());
     query.bindValue(":lon", _qso.getLongitude());
 
-    query.bindValue(":clublog_qso_upload_date", util.getDateSQLiteStringFromDate(_qso.getClubLogDate()));
+    query.bindValue(":clublog_qso_upload_date", util.getDateDBStringFromDate(_qso.getClubLogDate()));
     query.bindValue(":clublog_qso_upload_status", _qso.getClubLogStatus());
 
     query.bindValue(":hrdlog_qso_upload_date", _qso.getHRDUpdateDate ());
@@ -3035,32 +2805,32 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
 
     query.bindValue(":eqsl_qsl_rcvd", _qso.getEQSLQSL_RCVD());
     if (qsl_rcvd_dates_set.contains(_qso.getEQSLQSL_RCVD()))
-        query.bindValue(":eqsl_qslrdate", util.getDateSQLiteStringFromDate(_qso.getEQSLQSLRDate()));
+        query.bindValue(":eqsl_qslrdate", util.getDateDBStringFromDate(_qso.getEQSLQSLRDate()));
 
     //qDebug() << Q_FUNC_INFO << "- eqsl_qsl_sent: " << getEQSLQSL_SENT();
     query.bindValue(":eqsl_qsl_sent", _qso.getEQSLQSL_SENT());
 
     if (qsl_sent_dates_set.contains(_qso.getEQSLQSL_SENT()))
-        query.bindValue(":eqsl_qslsdate", util.getDateSQLiteStringFromDate(_qso.getEQSLQSLSDate()));
+        query.bindValue(":eqsl_qslsdate", util.getDateDBStringFromDate(_qso.getEQSLQSLSDate()));
 
     query.bindValue(":qsl_rcvd", _qso.getQSL_RCVD());
     if (qsl_rcvd_dates_set.contains(_qso.getQSL_RCVD()))
-        query.bindValue(":qslrdate", util.getDateSQLiteStringFromDate(_qso.getQSLRDate()));
+        query.bindValue(":qslrdate", util.getDateDBStringFromDate(_qso.getQSLRDate()));
 
     query.bindValue(":qsl_sent", _qso.getQSL_SENT());
     if (qsl_sent_dates_set.contains(_qso.getQSL_SENT()))
-        query.bindValue(":qslsdate", util.getDateSQLiteStringFromDate(_qso.getQSLSDate()));
+        query.bindValue(":qslsdate", util.getDateDBStringFromDate(_qso.getQSLSDate()));
 
     query.bindValue(":lotw_qsl_rcvd", _qso.getLoTWQSL_RCVD());
     if (qsl_rcvd_dates_set.contains(_qso.getLoTWQSL_RCVD()))
-        query.bindValue(":lotw_qslrdate", util.getDateSQLiteStringFromDate(_qso.getLoTWQSLRDate()));
+        query.bindValue(":lotw_qslrdate", util.getDateDBStringFromDate(_qso.getLoTWQSLRDate()));
 
     query.bindValue(":lotw_qsl_sent", _qso.getLoTWQSL_SENT());
     if (qsl_sent_dates_set.contains(_qso.getLoTWQSL_SENT()))
-        query.bindValue(":lotw_qslsdate", util.getDateSQLiteStringFromDate(_qso.getLoTWQSLSDate()));
+        query.bindValue(":lotw_qslsdate", util.getDateDBStringFromDate(_qso.getLoTWQSLSDate()));
 
 
-    query.bindValue(":qrzcom_qso_upload_date", util.getDateSQLiteStringFromDate(_qso.getQRZCOMDate ()));
+    query.bindValue(":qrzcom_qso_upload_date", util.getDateDBStringFromDate(_qso.getQRZCOMDate ()));
     query.bindValue(":qrzcom_qso_upload_status", _qso.getQRZCOMStatus ());
 
     if (adif.isValidNRBursts(_qso.getMaxBursts()))
@@ -3122,7 +2892,7 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
     query.bindValue(":qsl_via", _qso.getQSLVia());
     if (adif.isValidQSO_COMPLETE(_qso.getQSOComplete()))
         query.bindValue(":qso_complete", _qso.getQSOComplete());
-    query.bindValue(":qso_random", util.boolToCharToSQLite (_qso.getQSORandom()));
+    query.bindValue(":qso_random", util.boolToCharToDB (_qso.getQSORandom()));
     query.bindValue(":qth", _qso.getQTH());
     query.bindValue(":region", _qso.getRegion ());
     query.bindValue(":rig", _qso.getRig ());
@@ -3140,7 +2910,7 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
         query.bindValue(":sfi", _qso.getSFI());
     query.bindValue(":sig", _qso.getSIG());
     query.bindValue(":sig_info", _qso.getSIG_INFO ());
-    query.bindValue(":silent_key", util.boolToCharToSQLite (_qso.getSilentKey ()));
+    query.bindValue(":silent_key", util.boolToCharToDB (_qso.getSilentKey ()));
     query.bindValue(":skcc", _qso.getSkcc ());
 
     query.bindValue(":sota_ref", _qso.getSOTA_REF());
@@ -3153,7 +2923,7 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
     query.bindValue(":state", _qso.getState());
     query.bindValue(":station_callsign", _qso.getStationCallsign());
 
-    query.bindValue(":swl", util.boolToCharToSQLite (_qso.getSwl()));
+    query.bindValue(":swl", util.boolToCharToDB (_qso.getSwl()));
     if (adif.isValidUKSMG(_qso.getUksmg()))
         query.bindValue(":uksmg", _qso.getUksmg ());
     query.bindValue(":usaca_counties", _qso.getUsacaCounties ());
@@ -3165,8 +2935,9 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
     if (adif.isValidPower(_qso.getTXPwr()))
         query.bindValue(":tx_pwr", _qso.getTXPwr());
     query.bindValue(":web", _qso.getWeb());
-    query.bindValue(":qso_date_off", util.getDateTimeSQLiteStringFromDateTime(_qso.getDateTimeOff()));
+    query.bindValue(":qso_date_off", util.getDateTimeDBStringFromDateTime(_qso.getDateTimeOff()));
     query.bindValue(":lognumber", _qso.getLogId());
+    bindProfile(query, _qso.getStationCallsign());
 
     // qVariantList list = query.boundValues();
     //for (int i = 0; i < list.size(); ++i)
@@ -3177,10 +2948,10 @@ void DataProxy_SQLite::bindQSOValues(QSqlQuery &query, const QSO &_qso)
 }
 
 
-QSO DataProxy_SQLite::fromDB(const int _qsoId)
+QSO DataProxy_DuckDB::fromDB(const int _qsoId)
 {
 
-    // TODO: Be aware that the function QString DataProxy_SQLite::getADIFFromQSOQuery
+    // TODO: Be aware that the function QString DataProxy_DuckDB::getADIFFromQSOQuery
     // has a similar function
     // Make sure that all fields are included inbot functions until consolidated
     logEvent (Q_FUNC_INFO, "Start", Debug);
@@ -3235,7 +3006,7 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     Utilities util(Q_FUNC_INFO);
     QString data = (query.value(rec.indexOf("qso_date"))).toString();
 
-    qso.setDateTimeOn(util.getDateTimeFromSQLiteString(data));
+    qso.setDateTimeOn(util.getDateTimeFromDBString(data));
 
     data = (query.value(rec.indexOf("call"))).toString();
     qso.setCall(data);
@@ -3274,7 +3045,7 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     //qDebug() << Q_FUNC_INFO << "  - 40";
 
     data = (query.value(rec.indexOf("clublog_qso_upload_date"))).toString();
-    qso.setClubLogDate(util.getDateFromSQliteString(data));
+    qso.setClubLogDate(util.getDateFromDBString(data));
     qso.setClubLogStatus((query.value(rec.indexOf("clublog_qso_upload_status"))).toString());
     qso.setComment((query.value(rec.indexOf("comment"))).toString());
     qso.setContinent((query.value(rec.indexOf("cont"))).toString());
@@ -3292,12 +3063,12 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     qso.setEQ_Call((query.value(rec.indexOf("eq_call"))).toString());
 
     data = (query.value(rec.indexOf("eqsl_qslrdate"))).toString();
-    qso.setEQSLQSLRDate(util.getDateFromSQliteString(data));
+    qso.setEQSLQSLRDate(util.getDateFromDBString(data));
     //qDebug() << Q_FUNC_INFO;
     data = (query.value(rec.indexOf("eqsl_qslsdate"))).toString();
     //qDebug() << Q_FUNC_INFO << "  - 49: " << data;
 
-    qso.setEQSLQSLSDate(util.getDateFromSQliteString(data));
+    qso.setEQSLQSLSDate(util.getDateFromDBString(data));
     //qDebug() << Q_FUNC_INFO << "  - 50";
     qso.setEQSLQSL_RCVD((query.value(rec.indexOf("eqsl_qsl_rcvd"))).toString());
     qso.setEQSLQSL_SENT((query.value(rec.indexOf("eqsl_qsl_sent"))).toString());
@@ -3320,17 +3091,17 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     qso.setGridSquare((query.value(rec.indexOf("gridsquare"))).toString());
     qso.setGridSquare_ext((query.value(rec.indexOf("gridsquare_ext"))).toString());
     data = (query.value(rec.indexOf("hrdlog_qso_upload_date"))).toString();
-    qso.setHRDUpdateDate(util.getDateFromSQliteString(data));
+    qso.setHRDUpdateDate(util.getDateFromDBString(data));
 
     //qDebug() << Q_FUNC_INFO << "  - 60";
     qso.setHRDLogStatus((query.value(rec.indexOf("hrdlog_qso_upload_status"))).toString());
 
     data = (query.value(rec.indexOf("hamlogeu_qso_upload_date"))).toString();
-    qso.setHamLogEUUpdateDate(util.getDateFromSQliteString(data));
+    qso.setHamLogEUUpdateDate(util.getDateFromDBString(data));
     qso.setHamLogEUStatus((query.value(rec.indexOf("hamlogeu_qso_upload_status"))).toString());
 
     data = (query.value(rec.indexOf("hamqth_qso_upload_date"))).toString();
-    qso.setHamQTHUpdateDate(util.getDateFromSQliteString(data));
+    qso.setHamQTHUpdateDate(util.getDateFromDBString(data));
     qso.setHamQTHStatus((query.value(rec.indexOf("hamqth_qso_upload_status"))).toString());
 
 
@@ -3346,10 +3117,10 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
 
     data = (query.value(rec.indexOf("lotw_qslrdate"))).toString();
    //qDebug() << Q_FUNC_INFO << " - lotq_qslrdate - DB_ " << data;
-    qso.setLoTWQSLRDate(util.getDateFromSQliteString(data));
+    qso.setLoTWQSLRDate(util.getDateFromDBString(data));
 
     data = (query.value(rec.indexOf("lotw_qslsdate"))).toString();
-    qso.setLoTWQSLSDate(util.getDateFromSQliteString(data));
+    qso.setLoTWQSLSDate(util.getDateFromDBString(data));
 
     qso.setLoTWQSL_RCVD((query.value(rec.indexOf("lotw_qsl_rcvd"))).toString());
     qso.setLoTWQSL_SENT((query.value(rec.indexOf("lotw_qsl_sent"))).toString());
@@ -3402,14 +3173,14 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     qso.setPublicKey((query.value(rec.indexOf("public_key"))).toString());
 
     data = (query.value(rec.indexOf("qrzcom_qso_upload_date"))).toString();
-    qso.setQRZCOMDate(util.getDateFromSQliteString(data));
+    qso.setQRZCOMDate(util.getDateFromDBString(data));
     qso.setQRZCOMStatus((query.value(rec.indexOf("qrzcom_qso_upload_status"))).toString());
     //qDebug() << Q_FUNC_INFO << "  - 100";
     qso.setQSLMsg((query.value(rec.indexOf("qslmsg"))).toString());
     data = (query.value(rec.indexOf("qslrdate"))).toString();
-    qso.setQSLRDate(util.getDateFromSQliteString(data));
+    qso.setQSLRDate(util.getDateFromDBString(data));
     data = (query.value(rec.indexOf("qslsdate"))).toString();
-    qso.setQSLSDate(util.getDateFromSQliteString(data));
+    qso.setQSLSDate(util.getDateFromDBString(data));
 
     qso.setQSL_RCVD((query.value(rec.indexOf("qsl_rcvd"))).toString());
     qso.setQSL_SENT((query.value(rec.indexOf("qsl_sent"))).toString());
@@ -3457,7 +3228,7 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     qso.setWeb((query.value(rec.indexOf("web"))).toString());
 
     data = (query.value(rec.indexOf("qso_date_off"))).toString();
-    qso.setDateTimeOff(util.getDateTimeFromSQLiteString(data));
+    qso.setDateTimeOff(util.getDateTimeFromDBString(data));
 
     qso.setLogId((query.value(rec.indexOf("lognumber"))).toInt());
     //qDebug() << Q_FUNC_INFO << "  - 150";
@@ -3466,7 +3237,7 @@ QSO DataProxy_SQLite::fromDB(const int _qsoId)
     return qso;
 }
 
-void DataProxy_SQLite::prepareStaticQueries()
+void DataProxy_DuckDB::prepareStaticQueries()
 {
     if (m_queriesPrepared)
             return;
@@ -3494,7 +3265,7 @@ void DataProxy_SQLite::prepareStaticQueries()
         m_queriesPrepared = true;
 }
 
-bool DataProxy_SQLite::updateQSOFromLoTW(const QSO &_lotwQso, const int _qsoId)
+bool DataProxy_DuckDB::updateQSOFromLoTW(const QSO &_lotwQso, const int _qsoId)
 {
     if (_qsoId <= 0)
         return false;
@@ -3509,7 +3280,7 @@ bool DataProxy_SQLite::updateQSOFromLoTW(const QSO &_lotwQso, const int _qsoId)
     return (addQSO(qso) > 0);   // Save the QSO
 }
 
-bool DataProxy_SQLite::applyLoTWFieldsToQSO(const QSO &_lotwQso, const int _qsoId)
+bool DataProxy_DuckDB::applyLoTWFieldsToQSO(const QSO &_lotwQso, const int _qsoId)
 {
     if (_qsoId <= 0)
         return false;
@@ -3524,7 +3295,7 @@ bool DataProxy_SQLite::applyLoTWFieldsToQSO(const QSO &_lotwQso, const int _qsoI
         setClauses << "lotw_qsl_rcvd = 'Y'";
         if (_lotwQso.getLoTWQSLRDate().isValid())
             setClauses << QString("lotw_qslrdate = '%1'")
-                              .arg(util.getDateSQLiteStringFromDate(_lotwQso.getLoTWQSLRDate()));
+                              .arg(util.getDateDBStringFromDate(_lotwQso.getLoTWQSLRDate()));
     }
 
     if (_lotwQso.getLoTWQSL_SENT() == "Y")
@@ -3532,7 +3303,7 @@ bool DataProxy_SQLite::applyLoTWFieldsToQSO(const QSO &_lotwQso, const int _qsoI
         setClauses << "lotw_qsl_sent = CASE WHEN lotw_qsl_sent != 'Y' THEN 'Y' ELSE lotw_qsl_sent END";
         if (_lotwQso.getLoTWQSLSDate().isValid())
             setClauses << QString("lotw_qslsdate = '%1'")
-                              .arg(util.getDateSQLiteStringFromDate(_lotwQso.getLoTWQSLSDate()));
+                              .arg(util.getDateDBStringFromDate(_lotwQso.getLoTWQSLSDate()));
     }
 
     if (!_lotwQso.getCreditGranted().isEmpty())
@@ -3577,7 +3348,7 @@ bool DataProxy_SQLite::applyLoTWFieldsToQSO(const QSO &_lotwQso, const int _qsoI
     return true;
 }
 
-bool DataProxy_SQLite::deleteQSO(const int _qsoId)
+bool DataProxy_DuckDB::deleteQSO(const int _qsoId)
 {
    //qDebug() << Q_FUNC_INFO << " - Start: Deleting QSO from log: " << _qsoId;
     QSqlQuery query;
@@ -3600,7 +3371,7 @@ bool DataProxy_SQLite::deleteQSO(const int _qsoId)
     }
 }
 
-void DataProxy_SQLite::removeDuplicateCache(int _qsoId)
+void DataProxy_DuckDB::removeDuplicateCache(int _qsoId)
 {
     ensureDupeCacheReady();
    //qDebug() << Q_FUNC_INFO << " - Start: Deleting QSO from cache: " << _qsoId;
@@ -3623,7 +3394,7 @@ void DataProxy_SQLite::removeDuplicateCache(int _qsoId)
    //qDebug() << Q_FUNC_INFO << " - END - " << QString("End - Cached %1 entries").arg(m_qsoCache.count()) ;
 }
 
-int DataProxy_SQLite::isWorkedB4(const QString &_qrz, const int _currentLog)
+int DataProxy_DuckDB::isWorkedB4(const QString &_qrz, const int _currentLog)
 {
          //qDebug() << Q_FUNC_INFO << " -";
     //Returns the QSO id
@@ -3666,7 +3437,7 @@ int DataProxy_SQLite::isWorkedB4(const QString &_qrz, const int _currentLog)
 
 
 
-int DataProxy_SQLite::isThisQSODuplicated (const QSO &_qso, const int _secs)
+int DataProxy_DuckDB::isThisQSODuplicated (const QSO &_qso, const int _secs)
 {
    //qDebug() << Q_FUNC_INFO << " - 000";
     int bandId = getIdFromBandName(_qso.getBand());
@@ -3677,7 +3448,7 @@ int DataProxy_SQLite::isThisQSODuplicated (const QSO &_qso, const int _secs)
     return findDuplicateId(_qso.getCall(), _qso.getDateTimeOn(), bandId, modeId, _secs );
 }
 
-bool DataProxy_SQLite::isHF(const int _band)
+bool DataProxy_DuckDB::isHF(const int _band)
 {
     ensureCacheReady();
     const BandEntry b = m_cache.getBandFromId(_band);
@@ -3685,14 +3456,14 @@ bool DataProxy_SQLite::isHF(const int _band)
     return b.minFreq >= Frequency(1.8, MHz) && b.maxFreq <= Frequency(30.0, MHz);
 }
 
-bool DataProxy_SQLite::isWARC(const int _band)
+bool DataProxy_DuckDB::isWARC(const int _band)
 {
     ensureCacheReady();
     const QString name = m_cache.getBandFromId(_band).name;
     return name == "30M" || name == "17M" || name == "12M";
 }
 
-bool DataProxy_SQLite::isVHF(const int _band)
+bool DataProxy_DuckDB::isVHF(const int _band)
 {
     ensureCacheReady();
     const BandEntry b = m_cache.getBandFromId(_band);
@@ -3700,7 +3471,7 @@ bool DataProxy_SQLite::isVHF(const int _band)
     return b.minFreq >= Frequency(40.0, MHz) && b.maxFreq <= Frequency(300.0, MHz);
 }
 
-bool DataProxy_SQLite::isUHF(const int _band)
+bool DataProxy_DuckDB::isUHF(const int _band)
 {
     ensureCacheReady();
     const BandEntry b = m_cache.getBandFromId(_band);
@@ -3708,7 +3479,7 @@ bool DataProxy_SQLite::isUHF(const int _band)
     return b.minFreq >= Frequency(300.0, MHz) && b.maxFreq <= Frequency(3000.0, MHz);
 }
 
-QStringList DataProxy_SQLite::getOperatingYears(const int _currentLog)
+QStringList DataProxy_DuckDB::getOperatingYears(const int _currentLog)
 {
        //qDebug() << Q_FUNC_INFO << " - " << QString::number(_currentLog);
     QStringList years = QStringList();
@@ -3718,11 +3489,11 @@ QStringList DataProxy_SQLite::getOperatingYears(const int _currentLog)
     QString queryString;
     if (_currentLog<0)
     {
-        queryString = QString("SELECT DISTINCT (substr (qso_date, 0, 5)) FROM log ORDER BY 'qso_date'");
+        queryString = QString("SELECT DISTINCT year(qso_date) FROM log ORDER BY 1");
     }
     else
     {
-        queryString = QString("SELECT DISTINCT (substr (qso_date, 0, 5)) FROM log WHERE lognumber='%0' ORDER BY 'qso_date'").arg(_currentLog);
+        queryString = QString("SELECT DISTINCT year(qso_date) FROM log WHERE lognumber='%1' ORDER BY 1").arg(_currentLog);
     }
 
     // qString year = QString();
@@ -3755,17 +3526,17 @@ QStringList DataProxy_SQLite::getOperatingYears(const int _currentLog)
     return years;
 }
 
-void DataProxy_SQLite::compressDB()
+void DataProxy_DuckDB::compressDB()
 {
     db->compress();
 }
 
-bool DataProxy_SQLite::unMarkAllQSO()
+bool DataProxy_DuckDB::unMarkAllQSO()
 {
     return db->unMarkAllQSO();
 }
 
-bool DataProxy_SQLite::lotwSentQueue(const QDate &_updateDate, const int _currentLog)
+bool DataProxy_DuckDB::lotwSentQueue(const QDate &_updateDate, const int _currentLog)
 {// Mark LOTW QSL SENT as Q (Queued)
     // If currentLog <0 ALL the QSO of the log will be queued
 
@@ -3774,11 +3545,11 @@ bool DataProxy_SQLite::lotwSentQueue(const QDate &_updateDate, const int _curren
         //Utilities util(Q_FUNC_INFO);
     if (_currentLog<1)
     {
-                queryString = QString("UPDATE log SET lotw_qsl_sent = 'Q', lotw_qslsdate = '%1' WHERE lotw_qsl_sent != 'Y' AND lotw_qsl_sent != 'N' AND lotw_qsl_sent != 'R' AND lotw_qsl_sent != 'I' AND lotw_qsl_sent != 'Q' OR lotw_qsl_sent IS NULL").arg(util->getDateSQLiteStringFromDate(_updateDate));
+                queryString = QString("UPDATE log SET lotw_qsl_sent = 'Q', lotw_qslsdate = '%1' WHERE lotw_qsl_sent != 'Y' AND lotw_qsl_sent != 'N' AND lotw_qsl_sent != 'R' AND lotw_qsl_sent != 'I' AND lotw_qsl_sent != 'Q' OR lotw_qsl_sent IS NULL").arg(util->getDateDBStringFromDate(_updateDate));
     }
     else
     {
-                queryString = QString("UPDATE log SET lotw_qsl_sent = 'Q', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent != 'Y' AND lotw_qsl_sent != 'N' AND lotw_qsl_sent != 'R' AND lotw_qsl_sent != 'I' AND lotw_qsl_sent != 'Q' OR lotw_qsl_sent IS NULL").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_currentLog);
+                queryString = QString("UPDATE log SET lotw_qsl_sent = 'Q', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent != 'Y' AND lotw_qsl_sent != 'N' AND lotw_qsl_sent != 'R' AND lotw_qsl_sent != 'I' AND lotw_qsl_sent != 'Q' OR lotw_qsl_sent IS NULL").arg(util->getDateDBStringFromDate(_updateDate)).arg(_currentLog);
     }
 
     QSqlQuery query;
@@ -3797,7 +3568,7 @@ bool DataProxy_SQLite::lotwSentQueue(const QDate &_updateDate, const int _curren
     return false;
 }
 
-bool DataProxy_SQLite::lotwSentYes(const QDate &_updateDate, const int _currentLog, const QString &_station)
+bool DataProxy_DuckDB::lotwSentYes(const QDate &_updateDate, const int _currentLog, const QString &_station)
 {// Mark LOTW QSL SENT as Q (Queued)
     // If currentLog <0 ALL the QSO of the log will be queued
 
@@ -3814,18 +3585,18 @@ bool DataProxy_SQLite::lotwSentYes(const QDate &_updateDate, const int _currentL
         else
         {
                         queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE lotw_qsl_sent == 'Q' AND station_callsign='%2'")
-                                .arg(util->getDateSQLiteStringFromDate(_updateDate), _station);
+                                .arg(util->getDateDBStringFromDate(_updateDate), _station);
         }
     }
     else
     {
         if (_station == "ALL")
         {
-                        queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent == 'Q'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_currentLog);
+                        queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent == 'Q'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_currentLog);
         }
         else
         {
-                        queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent == 'Q' AND station_callsign='%3'").arg(util->getDateSQLiteStringFromDate(_updateDate)).arg(_currentLog).arg(_station);
+                        queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE lognumber = '%2' AND lotw_qsl_sent == 'Q' AND station_callsign='%3'").arg(util->getDateDBStringFromDate(_updateDate)).arg(_currentLog).arg(_station);
         }
     }
 
@@ -3845,7 +3616,7 @@ bool DataProxy_SQLite::lotwSentYes(const QDate &_updateDate, const int _currentL
     return false;
 }
 
-bool DataProxy_SQLite::lotwSentQSOs(const QList<int> &_qsos)
+bool DataProxy_DuckDB::lotwSentQSOs(const QList<int> &_qsos)
 {
       //qDebug() << Q_FUNC_INFO << " -" << QString::number(_qsos.count());
     if (_qsos.count() < 1)
@@ -3862,7 +3633,7 @@ bool DataProxy_SQLite::lotwSentQSOs(const QList<int> &_qsos)
 
          // queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE id='%2'").arg((QDate::currentDate()).toString("yyyy-MM-dd")).arg(QString::number(_qsos.at(i)));
                  queryString = QString("UPDATE log SET lotw_qsl_sent = 'Y', lotw_qslsdate = '%1' WHERE id='%2'")
-                         .arg(util->getDateSQLiteStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
+                         .arg(util->getDateDBStringFromDate(QDate::currentDate()), QString::number(_qsos.at(i)));
          sqlOK = query.exec(queryString);
          query.finish();
          if (sqlOK)
@@ -3880,15 +3651,15 @@ bool DataProxy_SQLite::lotwSentQSOs(const QList<int> &_qsos)
     return true;
 }
 
-int DataProxy_SQLite::lotwUpdateQSLReception (const QString &_call, const QDateTime &_dateTime, const QString &_band, const QString &_mode, const QDate &_qslrdate)
+int DataProxy_DuckDB::lotwUpdateQSLReception (const QString &_call, const QDateTime &_dateTime, const QString &_band, const QString &_mode, const QDate &_qslrdate)
 { //Returns the QSO id updated or -1 if none was updated.
         //Utilities util(Q_FUNC_INFO);
-     //qDebug() << Q_FUNC_INFO << " - " << _call << "/" << util->getDateTimeSQLiteStringFromDateTime(_dateTime) << "/" <<_band <<"/"<<_mode << "/" << util->getADIFDateFromQDate(_qslrdate)  << endl ;
+     //qDebug() << Q_FUNC_INFO << " - " << _call << "/" << util->getDateTimeDBStringFromDateTime(_dateTime) << "/" <<_band <<"/"<<_mode << "/" << util->getADIFDateFromQDate(_qslrdate)  << endl ;
     int bandid = getIdFromBandName(_band);
     int modeid = getIdFromModeName(_mode);
 
     QString qso_date;
-    qso_date = util->getDateTimeSQLiteStringFromDateTime(_dateTime);
+    qso_date = util->getDateTimeDBStringFromDateTime(_dateTime);
 
     QString queryString;
     // queryString = QString("SELECT id, lotw_qsl_rcvd FROM log WHERE call='%1' AND qso_date='%2' AND bandid='%4' AND modeid='%5'").arg(_call).arg(qso_date).arg(bandid).arg(modeid);
@@ -3913,7 +3684,7 @@ int DataProxy_SQLite::lotwUpdateQSLReception (const QString &_call, const QDateT
                 // qString qslsdate = (QDate::fromString(_qslsdate, "yyyyMMdd")).toString("yyyy-MM-dd");
                 // qString qslrdate = (QDate::fromString(_qslrdate, "yyyyMMdd")).toString("yyyy-MM-dd");
                 queryString = QString("UPDATE log SET lotw_qsl_rcvd = 'Y', lotw_qslrdate = '%1' WHERE id='%2'")
-                    .arg(util->getDateSQLiteStringFromDate(_qslrdate), QString::number(id));
+                    .arg(util->getDateDBStringFromDate(_qslrdate), QString::number(id));
 
                 sqlOK = query.exec(queryString);
                 query.finish();
@@ -3958,15 +3729,15 @@ int DataProxy_SQLite::lotwUpdateQSLReception (const QString &_call, const QDateT
     query.finish();
     return -100;
 }
-QString DataProxy_SQLite::getStringQueryLogNumber (const int _a)
+QString DataProxy_DuckDB::getStringQueryLogNumber (const int _a)
 {
     // Returns the string to build a query.
     // This is used by:
-    // DataProxy_SQLite::getQSOsListLoTWToSend
-    // DataProxy_SQLite::getQSOsListClubLogToSent
-    // DataProxy_SQLite::getQSOsListEQSLToSent
-    // DataProxy_SQLite::getQSOsListQRZCOMToSent
-    // DataProxy_SQLite::getQSOsListToBeExported
+    // DataProxy_DuckDB::getQSOsListLoTWToSend
+    // DataProxy_DuckDB::getQSOsListClubLogToSent
+    // DataProxy_DuckDB::getQSOsListEQSLToSent
+    // DataProxy_DuckDB::getQSOsListQRZCOMToSent
+    // DataProxy_DuckDB::getQSOsListToBeExported
 
     if (doesThisLogExist (_a))
     {
@@ -3978,11 +3749,11 @@ QString DataProxy_SQLite::getStringQueryLogNumber (const int _a)
     }
 }
 
-QString DataProxy_SQLite::getStringQueryMyGrid (const QString &_a)
+QString DataProxy_DuckDB::getStringQueryMyGrid (const QString &_a)
 {
     // Returns the string to build a query.
     // This is used by:
-    // DataProxy_SQLite::getQSOsListToBeExported
+    // DataProxy_DuckDB::getQSOsListToBeExported
         //Utilities util(Q_FUNC_INFO);
     Locator locator;
     if (locator.isValidLocator(_a))
@@ -4001,17 +3772,17 @@ QString DataProxy_SQLite::getStringQueryMyGrid (const QString &_a)
     }
 }
 
-QString DataProxy_SQLite::getStringQueryStationCallSign (const QString &_a)
+QString DataProxy_DuckDB::getStringQueryStationCallSign (const QString &_a)
 {
     // Returns the string to build a query.
     // This is used by:
-    // DataProxy_SQLite::getQSOsListLoTWToSend
-    // DataProxy_SQLite::getGridsToBeSent
-    // DataProxy_SQLite::getQSOsListClubLogToSent
-    // DataProxy_SQLite::getQSOsListEQSLToSent
-    // DataProxy_SQLite::getQSOsListQRZCOMToSent
-    // DataProxy_SQLite::getQSOsListToBeExported
-    // DataProxy_SQLite::getQSOsListeQSLNotSent
+    // DataProxy_DuckDB::getQSOsListLoTWToSend
+    // DataProxy_DuckDB::getGridsToBeSent
+    // DataProxy_DuckDB::getQSOsListClubLogToSent
+    // DataProxy_DuckDB::getQSOsListEQSLToSent
+    // DataProxy_DuckDB::getQSOsListQRZCOMToSent
+    // DataProxy_DuckDB::getQSOsListToBeExported
+    // DataProxy_DuckDB::getQSOsListeQSLNotSent
     Callsign callsign(_a);
     if (callsign.isValid())
     {
@@ -4027,7 +3798,7 @@ QString DataProxy_SQLite::getStringQueryStationCallSign (const QString &_a)
     }
 }
 
-QList<int> DataProxy_SQLite::getQSOsListLoTWToSend(const QString &_stationCallsign, const QString &_myGrid, const QDate &_startDate, const QDate &_endDate, bool _justQueued, int _logN)
+QList<int> DataProxy_DuckDB::getQSOsListLoTWToSend(const QString &_stationCallsign, const QString &_myGrid, const QDate &_startDate, const QDate &_endDate, bool _justQueued, int _logN)
 {
     //qDebug() << Q_FUNC_INFO << " - Call/Start/end: " << _stationCallsign << _myGrid << _startDate.toString("yyyyMMdd") << "/" << _endDate.toString("yyyyMMdd");
 
@@ -4056,8 +3827,8 @@ QList<int> DataProxy_SQLite::getQSOsListLoTWToSend(const QString &_stationCallsi
 
     QString _query_logNumber = getStringQueryLogNumber(_logN);
 
-    QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-    QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+    QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+    QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
     queryString = QString("SELECT id, qso_date FROM log WHERE %1 AND %2 AND %3 %4 AND %5 AND %6")
             .arg(_queryST_string, _queryGrid_string).arg(_query_justQueued, _query_logNumber, _queryDateFrom, _queryDateTo);
@@ -4078,7 +3849,7 @@ QList<int> DataProxy_SQLite::getQSOsListLoTWToSend(const QString &_stationCallsi
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
+                                tmpDate = util->getDateFromDBString(aux);
                 //qDebug() << Q_FUNC_INFO << " - QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
@@ -4100,7 +3871,7 @@ QList<int> DataProxy_SQLite::getQSOsListLoTWToSend(const QString &_stationCallsi
     return qsoList;
 }
 
-QStringList DataProxy_SQLite::getGridsToBeSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, const ExportMode _em, bool _justModified, int _logN)
+QStringList DataProxy_DuckDB::getGridsToBeSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, const ExportMode _em, bool _justModified, int _logN)
 {
    //qDebug() << Q_FUNC_INFO << " - Start";
     QStringList grids;
@@ -4141,7 +3912,7 @@ QStringList DataProxy_SQLite::getGridsToBeSent(const QString &_stationCallsign, 
         _query_justQueued = QString("((lotw_qsl_sent!='1') OR (lotw_qsl_sent IS NULL))");
     }
         //Utilities util(Q_FUNC_INFO);
-        queryString = QString("SELECT DISTINCT my_gridsquare FROM log WHERE %1 AND ((my_gridsquare<>'') OR (my_gridsquare IS NOT NULL)) AND qso_date>='%2' AND qso_date<='%3' AND %4 %5").arg(_queryST_string).arg(util->getDateSQLiteStringFromDate(_startDate)).arg(util->getDateSQLiteStringFromDate(_endDate.addDays (1))).arg(_query_justQueued).arg(_queryST_logNumber);
+        queryString = QString("SELECT DISTINCT my_gridsquare FROM log WHERE %1 AND ((my_gridsquare<>'') OR (my_gridsquare IS NOT NULL)) AND qso_date>='%2' AND qso_date<='%3' AND %4 %5").arg(_queryST_string).arg(util->getDateDBStringFromDate(_startDate)).arg(util->getDateDBStringFromDate(_endDate.addDays (1))).arg(_query_justQueued).arg(_queryST_logNumber);
 
     QSqlQuery query; //query.setForwardOnly(true);
 
@@ -4176,7 +3947,7 @@ QStringList DataProxy_SQLite::getGridsToBeSent(const QString &_stationCallsign, 
     return grids;
 }
 
-QList<int> DataProxy_SQLite::getQSOsListClubLogToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
+QList<int> DataProxy_DuckDB::getQSOsListClubLogToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
 {
     //qDebug() << Q_FUNC_INFO << " - Call/Start/end: " << _stationCallsign << _startDate.toString("yyyyMMdd") << "/" << _endDate.toString("yyyyMMdd");
 
@@ -4205,8 +3976,8 @@ QList<int> DataProxy_SQLite::getQSOsListClubLogToSent(const QString &_stationCal
         //QString _query_logNumber = getStringQueryLogNumber(_logN);
 
 
-        //QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-        //QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
         //queryString = QString("SELECT id, qso_date FROM log WHERE %1 AND %2 %3 AND %4 AND %5").arg(_queryST_string).arg(_query_justModified).arg(_query_logNumber).arg(_queryDateFrom).arg(_queryDateTo);
 
@@ -4229,7 +4000,7 @@ QList<int> DataProxy_SQLite::getQSOsListClubLogToSent(const QString &_stationCal
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
+                                tmpDate = util->getDateFromDBString(aux);
                 //qDebug() << Q_FUNC_INFO << " - QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
@@ -4252,7 +4023,7 @@ QList<int> DataProxy_SQLite::getQSOsListClubLogToSent(const QString &_stationCal
     //qDebug() << Q_FUNC_INFO << " - Returning: #"  << QString::number(qsoList.length());
     return qsoList;
 }
-QString DataProxy_SQLite::getStringQueryForQSOsLists(
+QString DataProxy_DuckDB::getStringQueryForQSOsLists(
         const QString& _stationCallsign,
         const OnLineProvider& _provider,
         const bool _justModified,
@@ -4263,15 +4034,15 @@ QString DataProxy_SQLite::getStringQueryForQSOsLists(
     QString _justModifiedS = getQueryJustModifiedString(_provider, _justModified);
     QString _queryST_string = getStringQueryStationCallSign(_stationCallsign);
     QString _query_logNumber = getStringQueryLogNumber(_logN);
-    QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-    QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+    QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+    QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
     return QString("SELECT id, qso_date FROM log WHERE %1 AND %2 %3 AND %4 AND %5")
             .arg(_queryST_string, _justModifiedS, _query_logNumber, _queryDateFrom, _queryDateTo);
 }
 
 // EA4K optimizando
-QString DataProxy_SQLite::getQueryJustModifiedString(const OnLineProvider& _provider, const bool _justModified)
+QString DataProxy_DuckDB::getQueryJustModifiedString(const OnLineProvider& _provider, const bool _justModified)
 {//enum OnLineProvider {ClubLog, LoTW, eQSL, QRZ}; //, HamQTH, HRDLog
     switch (_provider) {
             case eQSL:
@@ -4296,7 +4067,7 @@ QString DataProxy_SQLite::getQueryJustModifiedString(const OnLineProvider& _prov
 }
 
 
-QList<int> DataProxy_SQLite::getQSOsListEQSLToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
+QList<int> DataProxy_DuckDB::getQSOsListEQSLToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
 {
    //qDebug() << Q_FUNC_INFO << " -Call/Start/end: " << _stationCallsign << _startDate.toString("yyyyMMdd") << "/" << _endDate.toString("yyyyMMdd");
 
@@ -4321,8 +4092,8 @@ QList<int> DataProxy_SQLite::getQSOsListEQSLToSent(const QString &_stationCallsi
         //}
 
         //QString _query_logNumber = getStringQueryLogNumber(_logN);
-        //QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-        //QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
         //queryString = QString("SELECT id, qso_date FROM log WHERE %1 AND %2 %3 AND %4 AND %5").arg(_queryST_string).arg(_query_justModified).arg(_query_logNumber).arg(_queryDateFrom).arg(_queryDateTo);
 
@@ -4345,7 +4116,7 @@ QList<int> DataProxy_SQLite::getQSOsListEQSLToSent(const QString &_stationCallsi
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
+                                tmpDate = util->getDateFromDBString(aux);
                 //qDebug() << Q_FUNC_INFO << " -QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
@@ -4368,7 +4139,7 @@ QList<int> DataProxy_SQLite::getQSOsListEQSLToSent(const QString &_stationCallsi
 }
 
 
-QList<int> DataProxy_SQLite::getQSOsListQRZCOMToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
+QList<int> DataProxy_DuckDB::getQSOsListQRZCOMToSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justModified, int _logN)
 {
     //qDebug() << Q_FUNC_INFO << " - Call/Start/end: " << _stationCallsign << _startDate.toString("yyyyMMdd") << "/" << _endDate.toString("yyyyMMdd");
 
@@ -4395,8 +4166,8 @@ QList<int> DataProxy_SQLite::getQSOsListQRZCOMToSent(const QString &_stationCall
         //}
 
         //QString _query_logNumber = getStringQueryLogNumber(_logN);
-        //QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-        //QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+        //QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
         //queryString = QString("SELECT id, qso_date FROM log WHERE %1 AND %2 %3 AND %4 AND %5").arg(_queryST_string).arg(_query_justModified).arg(_query_logNumber).arg(_queryDateFrom).arg(_queryDateTo);
 
@@ -4418,7 +4189,7 @@ QList<int> DataProxy_SQLite::getQSOsListQRZCOMToSent(const QString &_stationCall
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
+                                tmpDate = util->getDateFromDBString(aux);
                 //qDebug() << Q_FUNC_INFO << " - QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
@@ -4441,7 +4212,7 @@ QList<int> DataProxy_SQLite::getQSOsListQRZCOMToSent(const QString &_stationCall
 }
 
 
-QList<int> DataProxy_SQLite::getQSOsListToBeExported(const QString &_stationCallsign, const QString &_grid, const QDate &_startDate, const QDate &_endDate, int _logN)
+QList<int> DataProxy_DuckDB::getQSOsListToBeExported(const QString &_stationCallsign, const QString &_grid, const QDate &_startDate, const QDate &_endDate, int _logN)
 {
     //qDebug() << Q_FUNC_INFO << QString("Call: %1, Grid: %2, StartDate: %3, EndDate: %4").arg(_stationCallsign).arg(_grid).arg(_startDate.toString("yyyyMMdd")).arg(_endDate.toString("yyyyMMdd"));
 
@@ -4456,8 +4227,8 @@ QList<int> DataProxy_SQLite::getQSOsListToBeExported(const QString &_stationCall
     QString _queryST_string = getStringQueryStationCallSign(_stationCallsign);
     QString _queryGrid_String = getStringQueryMyGrid (_grid);
     QString _query_logNumber = getStringQueryLogNumber(_logN);
-    QString _queryDateFrom = QString(" date(qso_date)>=date('%1')").arg(_startDate.toString ("yyyy-MM-dd"));
-    QString _queryDateTo = QString(" date(qso_date)<=date('%1')").arg(_endDate.toString ("yyyy-MM-dd"));
+    QString _queryDateFrom = QString(" CAST(qso_date AS DATE)>=DATE '%1'").arg(_startDate.toString ("yyyy-MM-dd"));
+    QString _queryDateTo = QString(" CAST(qso_date AS DATE)<=DATE '%1'").arg(_endDate.toString ("yyyy-MM-dd"));
 
     queryString = QString("SELECT id, qso_date FROM log WHERE %1 AND %2 %3 AND %4 AND %5 ")
             .arg(_queryST_string, _queryGrid_String, _query_logNumber, _queryDateFrom, _queryDateTo);;
@@ -4476,7 +4247,7 @@ QList<int> DataProxy_SQLite::getQSOsListToBeExported(const QString &_stationCall
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
+                                tmpDate = util->getDateFromDBString(aux);
                 //qDebug() << Q_FUNC_INFO << ": QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
@@ -4498,7 +4269,7 @@ QList<int> DataProxy_SQLite::getQSOsListToBeExported(const QString &_stationCall
     return qsoList;
 }
 
-QList<int> DataProxy_SQLite::getQSOsAll()
+QList<int> DataProxy_DuckDB::getQSOsAll()
 {
     QString queryString = QString("SELECT id FROM log") ;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -4528,7 +4299,7 @@ QList<int> DataProxy_SQLite::getQSOsAll()
     return qsoList;
 }
 
-QList<int> DataProxy_SQLite::getQSOsListeQSLNotSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justQueued)
+QList<int> DataProxy_DuckDB::getQSOsListeQSLNotSent(const QString &_stationCallsign, const QDate &_startDate, const QDate &_endDate, bool _justQueued)
 {
     //qDebug() << Q_FUNC_INFO << " - Call/Start/end: " << _stationCallsign << _startDate.toString("yyyyMMdd") << "/" << _endDate.toString("yyyyMMdd");
 
@@ -4582,8 +4353,8 @@ QList<int> DataProxy_SQLite::getQSOsListeQSLNotSent(const QString &_stationCalls
             {
                 aux.clear();
                 aux = (query.value(1)).toString() ;
-                                tmpDate = util->getDateFromSQliteString(aux);
-                //qDebug() << "DataProxy_SQLite: QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
+                                tmpDate = util->getDateFromDBString(aux);
+                //qDebug() << "DataProxy_DuckDB: QSO Date: " << aux << "/" << tmpDate.toString("yyyy-MM-dd");
                 //tmpDate = QDate::fromString(aux, "yyyy-MM-dd");
                 if ((_startDate<=tmpDate) && _endDate>=tmpDate)
                 {
@@ -4606,7 +4377,7 @@ QList<int> DataProxy_SQLite::getQSOsListeQSLNotSent(const QString &_stationCalls
 
 
 
-QStringList DataProxy_SQLite::getQSODetailsForLoTWDownload(const int _id)
+QStringList DataProxy_DuckDB::getQSODetailsForLoTWDownload(const int _id)
 { //Returns QRZ << date+time << Band (txt) << mode (txt)
     //qDebug() << Q_FUNC_INFO << " -" << QString::number(_id);
     QStringList result;
@@ -4631,7 +4402,7 @@ QStringList DataProxy_SQLite::getQSODetailsForLoTWDownload(const int _id)
                                 //Utilities util(Q_FUNC_INFO);
                 QString call = query.value(0).toString();
                 QString date = query.value(1).toString();
-                                // qString date = util->getDateTimeFromSQLiteString(query.value(1).toString());
+                                // qString date = util->getDateTimeFromDBString(query.value(1).toString());
 
                 QString myGrid = query.value(2).toString();
                 QString bandid = query.value(3).toString();
@@ -4640,9 +4411,9 @@ QStringList DataProxy_SQLite::getQSODetailsForLoTWDownload(const int _id)
                 //qDebug() << Q_FUNC_INFO << " - - date: " << date;
                 //qDebug() << Q_FUNC_INFO << " - - time: " << time;
 
-                //getDateTimeSQLiteStringFromDateTime
+                //getDateTimeDBStringFromDateTime
                 // qString dateTime = (QDateTime::fromString(date, "yyyy-MM-dd hh:mm:ss")).toString("yyyy-MM-dd hh:mm");
-                                QString dateTime = (util->getDateTimeFromSQLiteString(date)).toString("yyyy-MM-dd hh:mm");
+                                QString dateTime = (util->getDateTimeFromDBString(date)).toString("yyyy-MM-dd hh:mm");
 
                 //bandid = getNameFromBandId(bandid.toInt());
                 //modeid = getNameFromModeId(modeid.toInt());
@@ -4670,7 +4441,7 @@ QStringList DataProxy_SQLite::getQSODetailsForLoTWDownload(const int _id)
     }
 }
 
-int DataProxy_SQLite::getQSOonYear(const int _year, const int _logNumber, const QList<int> &modeIds)
+int DataProxy_DuckDB::getQSOonYear(const int _year, const int _logNumber, const QList<int> &modeIds)
 {
        //qDebug() << Q_FUNC_INFO << " - " << QString::number(_year) << "/" << QString::number(_logNumber);
 
@@ -4680,11 +4451,11 @@ int DataProxy_SQLite::getQSOonYear(const int _year, const int _logNumber, const 
     bool sqlOK;
     if (_logNumber < 0)
     {
-        queryString = QString("SELECT COUNT (DISTINCT id) FROM log WHERE qso_date LIKE '%1%'").arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT id) FROM log WHERE CAST(qso_date AS VARCHAR) LIKE '%1%'").arg(_year) + modeFilter;
     }
     else
     {
-        queryString = QString("SELECT COUNT (DISTINCT id) FROM log where lognumber='%1' AND qso_date LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT id) FROM log where lognumber='%1' AND CAST(qso_date AS VARCHAR) LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
     }
 
     sqlOK = query.exec(queryString);
@@ -4716,7 +4487,7 @@ int DataProxy_SQLite::getQSOonYear(const int _year, const int _logNumber, const 
     }
 }
 
-int DataProxy_SQLite::getDXCConYear(const int _year, const int _logNumber, const QList<int> &modeIds)
+int DataProxy_DuckDB::getDXCConYear(const int _year, const int _logNumber, const QList<int> &modeIds)
 {
          //qDebug() << Q_FUNC_INFO << " - " << QString::number(_year) << "/" << QString::number(_logNumber);
 
@@ -4726,11 +4497,11 @@ int DataProxy_SQLite::getDXCConYear(const int _year, const int _logNumber, const
     bool sqlOK;
     if (_logNumber < 0)
     {
-        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE dxcc>'0' AND qso_date LIKE '%1%'").arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE dxcc>0 AND CAST(qso_date AS VARCHAR) LIKE '%1%'").arg(_year) + modeFilter;
     }
     else
     {
-        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE dxcc>'0' AND lognumber='%1' AND qso_date LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE dxcc>0 AND lognumber='%1' AND CAST(qso_date AS VARCHAR) LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
     }
 
     sqlOK = query.exec(queryString);
@@ -4762,7 +4533,7 @@ int DataProxy_SQLite::getDXCConYear(const int _year, const int _logNumber, const
     }
 }
 
-int DataProxy_SQLite::getCQzonYear(const int _year, const int _logNumber, const QList<int> &modeIds)
+int DataProxy_DuckDB::getCQzonYear(const int _year, const int _logNumber, const QList<int> &modeIds)
 {
          //qDebug() << Q_FUNC_INFO << " - " << QString::number(_year);
     const QString modeFilter = buildModeInClause(modeIds);
@@ -4771,11 +4542,11 @@ int DataProxy_SQLite::getCQzonYear(const int _year, const int _logNumber, const 
     bool sqlOK;
     if (_logNumber < 0)
     {
-        queryString = QString("SELECT COUNT (DISTINCT cqz) FROM log where qso_date LIKE '%1%' AND cqz>'0' AND cqz < '41'").arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT cqz) FROM log where CAST(qso_date AS VARCHAR) LIKE '%1%' AND cqz>0 AND cqz<41").arg(_year) + modeFilter;
     }
     else
     {
-        queryString = QString("SELECT COUNT (DISTINCT cqz) FROM log where lognumber='%1' AND cqz>'0' AND cqz<'41' AND qso_date LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
+        queryString = QString("SELECT COUNT (DISTINCT cqz) FROM log where lognumber='%1' AND cqz>0 AND cqz<41 AND CAST(qso_date AS VARCHAR) LIKE '%2%'").arg(_logNumber).arg(_year) + modeFilter;
     }
 
     sqlOK = query.exec(queryString);
@@ -4807,7 +4578,7 @@ int DataProxy_SQLite::getCQzonYear(const int _year, const int _logNumber, const 
     }
 }
 
-int DataProxy_SQLite::getQSOsWithDXCC(const int _dxcc, const int _logNumber)
+int DataProxy_DuckDB::getQSOsWithDXCC(const int _dxcc, const int _logNumber)
 {
      //qDebug() << Q_FUNC_INFO << " - " << QString::number(_dxcc);
   QSqlQuery query; //query.setForwardOnly(true);
@@ -4853,7 +4624,7 @@ int DataProxy_SQLite::getQSOsWithDXCC(const int _dxcc, const int _logNumber)
   }
 }
 
-int DataProxy_SQLite::getQSOsAtHour(const int _hour, const int _log)
+int DataProxy_DuckDB::getQSOsAtHour(const int _hour, const int _log)
 {
      //qDebug() << Q_FUNC_INFO << " - " << QString::number(_hour);
   QSqlQuery query; //query.setForwardOnly(true);
@@ -4871,11 +4642,11 @@ int DataProxy_SQLite::getQSOsAtHour(const int _hour, const int _log)
 
   if (_log < 0)
   {
-      queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE qso_date LIKE '% %1:%'").arg(aux);
+      queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE CAST(qso_date AS VARCHAR) LIKE '% %1:%'").arg(aux);
   }
   else
   {
-      queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND qso_date LIKE '% %2:%'").arg(_log).arg(aux);
+      queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND CAST(qso_date AS VARCHAR) LIKE '% %2:%'").arg(_log).arg(aux);
   }
 
   sqlOK = query.exec(queryString);
@@ -4908,7 +4679,7 @@ int DataProxy_SQLite::getQSOsAtHour(const int _hour, const int _log)
 }
 
 
-int DataProxy_SQLite::getQSOsAtHourOnBand(const int _hour, const int _band, const int _log)
+int DataProxy_DuckDB::getQSOsAtHourOnBand(const int _hour, const int _band, const int _log)
 {
       //qDebug() << Q_FUNC_INFO << " - " << QString::number(_hour);
    QSqlQuery query; //query.setForwardOnly(true);
@@ -4927,11 +4698,11 @@ int DataProxy_SQLite::getQSOsAtHourOnBand(const int _hour, const int _band, cons
 
    if (_log < 0)
    {
-       queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE bandid='%1' AND qso_date LIKE '% %2:%'").arg(_band).arg(aux);
+       queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE bandid='%1' AND CAST(qso_date AS VARCHAR) LIKE '% %2:%'").arg(_band).arg(aux);
    }
    else
    {
-       queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND bandid='%2' AND qso_date LIKE '% %3:%' ").arg(_log).arg(_band).arg(aux);
+       queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND bandid='%2' AND CAST(qso_date AS VARCHAR) LIKE '% %3:%' ").arg(_log).arg(_band).arg(aux);
    }
 
    sqlOK = query.exec(queryString);
@@ -4963,7 +4734,7 @@ int DataProxy_SQLite::getQSOsAtHourOnBand(const int _hour, const int _band, cons
    }
 }
 
-int DataProxy_SQLite::getQSOsOnMonth(const int _month, const int _log)
+int DataProxy_DuckDB::getQSOsOnMonth(const int _month, const int _log)
 {
        //qDebug() << Q_FUNC_INFO << " - " << QString::number(_month);
     QSqlQuery query; //query.setForwardOnly(true);
@@ -4981,11 +4752,11 @@ int DataProxy_SQLite::getQSOsOnMonth(const int _month, const int _log)
 
     if (_log < 0)
     {
-        queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE qso_date LIKE '%-%1-%'").arg(aux);
+        queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE CAST(qso_date AS VARCHAR) LIKE '%-%1-%'").arg(aux);
     }
     else
     {
-        queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND qso_date LIKE '%-%2-%'").arg(_log).arg(aux);
+        queryString = QString("SELECT COUNT(DISTINCT id) FROM log WHERE lognumber='%1' AND CAST(qso_date AS VARCHAR) LIKE '%-%2-%'").arg(_log).arg(aux);
     }
 
     sqlOK = query.exec(queryString);
@@ -5017,7 +4788,7 @@ int DataProxy_SQLite::getQSOsOnMonth(const int _month, const int _log)
     }
 }
 
-bool DataProxy_SQLite::updateQSONumberPerLog()
+bool DataProxy_DuckDB::updateQSONumberPerLog()
 {
     //qDebug() << Q_FUNC_INFO;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -5069,7 +4840,7 @@ bool DataProxy_SQLite::updateQSONumberPerLog()
     return true;
 }
 
-bool DataProxy_SQLite::newDXMarathon(const int _dxcc, const int _cq, const int _year, const int _logNumber)
+bool DataProxy_DuckDB::newDXMarathon(const int _dxcc, const int _cq, const int _year, const int _logNumber)
 {
         //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query; //query.setForwardOnly(true);
@@ -5078,7 +4849,7 @@ bool DataProxy_SQLite::newDXMarathon(const int _dxcc, const int _cq, const int _
     bool existingDXCC = false;
     bool existingCQz = false;
 
-    queryString = QString("SELECT dxcc, cqz FROM log WHERE (lognumber='%1' AND qso_date  LIKE'%%2%') AND (dxcc ='%3' OR cqz ='%4')").arg(_logNumber).arg(_year).arg(_dxcc).arg(_cq);
+    queryString = QString("SELECT dxcc, cqz FROM log WHERE (lognumber='%1' AND CAST(qso_date AS VARCHAR) LIKE '%%2%') AND (dxcc ='%3' OR cqz ='%4')").arg(_logNumber).arg(_year).arg(_dxcc).arg(_cq);
 
     sqlOK = query.exec(queryString);
 
@@ -5122,7 +4893,7 @@ bool DataProxy_SQLite::newDXMarathon(const int _dxcc, const int _cq, const int _
     }
 }
 
-QStringList DataProxy_SQLite::getContestNames()
+QStringList DataProxy_DuckDB::getContestNames()
 {
          //qDebug() << Q_FUNC_INFO << " -" ;
     QStringList contests = QStringList();
@@ -5164,7 +4935,7 @@ QStringList DataProxy_SQLite::getContestNames()
     //return QStringList();
 }
 
-QStringList DataProxy_SQLite::getContestCat(const int _catn)
+QStringList DataProxy_DuckDB::getContestCat(const int _catn)
 {
     QStringList contests = QStringList();
     QSqlQuery query; //query.setForwardOnly(true);
@@ -5225,7 +4996,7 @@ QStringList DataProxy_SQLite::getContestCat(const int _catn)
 }
 
 
-QStringList DataProxy_SQLite::getContestOverlays()
+QStringList DataProxy_DuckDB::getContestOverlays()
 {
          //qDebug() << Q_FUNC_INFO << " - "<< QT_ENDL;
 
@@ -5264,7 +5035,7 @@ QStringList DataProxy_SQLite::getContestOverlays()
     }
 }
 
-bool DataProxy_SQLite::isValidPropMode(const QString &_prop)
+bool DataProxy_DuckDB::isValidPropMode(const QString &_prop)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT shortname FROM prop_mode_enumeration WHERE shortname='%1'").arg(_prop);
@@ -5281,7 +5052,7 @@ bool DataProxy_SQLite::isValidPropMode(const QString &_prop)
     return false;
 }
 
-QStringList DataProxy_SQLite::getPropModeList()
+QStringList DataProxy_DuckDB::getPropModeList()
 {
         //qDebug()  << Q_FUNC_INFO << " -" ;
     QString aux = QString();
@@ -5397,7 +5168,7 @@ QStringList DataProxy_SQLite::getPropModeList()
     return qs;
 }
 
-bool DataProxy_SQLite::clearSatList()
+bool DataProxy_DuckDB::clearSatList()
 {
     QSqlQuery query;
     bool sqlOK = query.exec("DELETE FROM satellites");
@@ -5415,7 +5186,7 @@ bool DataProxy_SQLite::clearSatList()
     }
 }
 
-bool DataProxy_SQLite::addSatellite(const QString &_arrlId, const QString &_name, const QString &_downLink, const QString &_upLink, const QString &_mode, int id)
+bool DataProxy_DuckDB::addSatellite(const QString &_arrlId, const QString &_name, const QString &_downLink, const QString &_upLink, const QString &_mode, int id)
 {
     QSqlQuery query;
     QString queryString;
@@ -5455,7 +5226,7 @@ bool DataProxy_SQLite::addSatellite(const QString &_arrlId, const QString &_name
     }
 }
 
-int DataProxy_SQLite::getDBSatId(const QString &_arrlId)
+int DataProxy_DuckDB::getDBSatId(const QString &_arrlId)
 {
     int aux = -1;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -5485,7 +5256,7 @@ int DataProxy_SQLite::getDBSatId(const QString &_arrlId)
     return aux;
 }
 
-QStringList DataProxy_SQLite::getSatellitesList()
+QStringList DataProxy_DuckDB::getSatellitesList()
 {
          //qDebug()  << Q_FUNC_INFO << " -" ;
      QString aux = QString();
@@ -5520,7 +5291,7 @@ QStringList DataProxy_SQLite::getSatellitesList()
 }
 
 
-Frequency DataProxy_SQLite::getSatelliteUplink(const QString &_sat, int _pair)
+Frequency DataProxy_DuckDB::getSatelliteUplink(const QString &_sat, int _pair)
 {
     //qDebug()  << Q_FUNC_INFO << " - " << _sat;
     QString aux = QString();
@@ -5562,7 +5333,7 @@ Frequency DataProxy_SQLite::getSatelliteUplink(const QString &_sat, int _pair)
 }
 
 
-Frequency DataProxy_SQLite::getSatelliteDownlink(const QString &_sat, int _pair)
+Frequency DataProxy_DuckDB::getSatelliteDownlink(const QString &_sat, int _pair)
 {
          //qDebug()  << Q_FUNC_INFO << " - " << _sat;
     QString aux = QString();
@@ -5605,7 +5376,7 @@ Frequency DataProxy_SQLite::getSatelliteDownlink(const QString &_sat, int _pair)
     return freq;
 }
 
-QString DataProxy_SQLite::getSatelliteMode(const QString &_sat)
+QString DataProxy_DuckDB::getSatelliteMode(const QString &_sat)
 {
     QString aux = QString();
     QString queryString = QString("SELECT satmode FROM satellites WHERE satarrlid='%1'").arg(_sat);
@@ -5645,7 +5416,7 @@ QString DataProxy_SQLite::getSatelliteMode(const QString &_sat)
     return aux;
 }
 
-QString DataProxy_SQLite::getSatelliteFullUplink(const QString &_sat)
+QString DataProxy_DuckDB::getSatelliteFullUplink(const QString &_sat)
 {
     //qDebug()  << Q_FUNC_INFO << " - " << _sat;
     QString aux = QString();
@@ -5680,7 +5451,7 @@ QString DataProxy_SQLite::getSatelliteFullUplink(const QString &_sat)
     return aux;
 }
 
-QString DataProxy_SQLite::getSatelliteFullDownlink(const QString &_sat)
+QString DataProxy_DuckDB::getSatelliteFullDownlink(const QString &_sat)
 {
       //qDebug()  << Q_FUNC_INFO << " - " << _sat;
     QString aux = QString();
@@ -5717,7 +5488,7 @@ QString DataProxy_SQLite::getSatelliteFullDownlink(const QString &_sat)
     return aux;
 }
 
-QString DataProxy_SQLite::getSatelliteFullMode(const QString &_sat)
+QString DataProxy_DuckDB::getSatelliteFullMode(const QString &_sat)
 {
     QString aux = QString();
     QString queryString = QString("SELECT satmode FROM satellites WHERE satarrlid='%1'").arg(_sat);
@@ -5751,7 +5522,7 @@ QString DataProxy_SQLite::getSatelliteFullMode(const QString &_sat)
     return aux;
 }
 
-QString DataProxy_SQLite::getSatelliteName(const QString &_sat)
+QString DataProxy_DuckDB::getSatelliteName(const QString &_sat)
 {
       //qDebug()  << Q_FUNC_INFO << " - " << _sat;
  QString aux = QString();
@@ -5789,7 +5560,7 @@ QString DataProxy_SQLite::getSatelliteName(const QString &_sat)
  return aux;
 }
 
-QString DataProxy_SQLite::getSateliteArrlIdFromId(const int _id)
+QString DataProxy_DuckDB::getSateliteArrlIdFromId(const int _id)
 {
     QString aux = QString();
     QString queryString = QString("SELECT satarrlid FROM satellites WHERE id='%1'").arg(_id);
@@ -5824,7 +5595,7 @@ QString DataProxy_SQLite::getSateliteArrlIdFromId(const int _id)
     return aux;
 }
 
-Frequency DataProxy_SQLite::getFreqFromRange(const QString &_fr, int _pair, FreqUnits freqUnits)
+Frequency DataProxy_DuckDB::getFreqFromRange(const QString &_fr, int _pair, FreqUnits freqUnits)
 {
    //qDebug() << Q_FUNC_INFO << " - Start";
     Frequency freq;
@@ -5868,7 +5639,7 @@ Frequency DataProxy_SQLite::getFreqFromRange(const QString &_fr, int _pair, Freq
 }
 
 /*
-QStringList DataProxy_SQLite::getQSLRcvdList()
+QStringList DataProxy_DuckDB::getQSLRcvdList()
 {
          //qDebug()  << Q_FUNC_INFO << " -" ;
      QString aux = QString();
@@ -5929,7 +5700,7 @@ QStringList DataProxy_SQLite::getQSLRcvdList()
 }
 
 
-QStringList DataProxy_SQLite::getQSLSentList()
+QStringList DataProxy_DuckDB::getQSLSentList()
 {
          //qDebug()  << Q_FUNC_INFO << " -" ;
      QString aux = QString();
@@ -5990,7 +5761,7 @@ QStringList DataProxy_SQLite::getQSLSentList()
 }
 
 
-QStringList DataProxy_SQLite::getClubLogStatusList()
+QStringList DataProxy_DuckDB::getClubLogStatusList()
 {
          //qDebug()  << Q_FUNC_INFO << " -" ;
      QString aux = QString();
@@ -6042,7 +5813,7 @@ QStringList DataProxy_SQLite::getClubLogStatusList()
 }
 */
 
-QStringList DataProxy_SQLite::getQSLViaList()
+QStringList DataProxy_DuckDB::getQSLViaList()
 {
          //qDebug()  << Q_FUNC_INFO << " -" ;
      QString aux = QString();
@@ -6100,7 +5871,7 @@ QStringList DataProxy_SQLite::getQSLViaList()
      return qs;
 }
 
-bool DataProxy_SQLite::haveAtLeastOneLog()
+bool DataProxy_DuckDB::haveAtLeastOneLog()
 {
          //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query; //query.setForwardOnly(true);
@@ -6138,19 +5909,19 @@ bool DataProxy_SQLite::haveAtLeastOneLog()
     //return false;
 }
 
-QStringList DataProxy_SQLite::getColumnNamesFromTableLog()
+QStringList DataProxy_DuckDB::getColumnNamesFromTableLog()
 {
        //qDebug() << Q_FUNC_INFO << " -";
     return getColumnNamesFromTable("log");
 }
 
-QStringList DataProxy_SQLite::getColumnNamesFromTable(const QString &_tableName)
+QStringList DataProxy_DuckDB::getColumnNamesFromTable(const QString &_tableName)
 {
        //qDebug() << Q_FUNC_INFO << " -;
     return db->getColumnNamesFromTable(_tableName);
 }
 
-bool DataProxy_SQLite::addDXCCEntitySubdivision(const QString &_name, const QString &_short, const QString &_pref,
+bool DataProxy_DuckDB::addDXCCEntitySubdivision(const QString &_name, const QString &_short, const QString &_pref,
                                                 const QString &_group, const int _regId,
                                                 const int _dxcc, const int _cq, const int _itu,
                                                 const QDate &_startDate, const QDate &_endDate,
@@ -6176,9 +5947,9 @@ bool DataProxy_SQLite::addDXCCEntitySubdivision(const QString &_name, const QStr
     query.bindValue(":dxcc",         _dxcc);
     query.bindValue(":cqz",          _cq);
     query.bindValue(":ituz",         _itu);
-    query.bindValue(":start_date",   util->getDateSQLiteStringFromDate(_startDate));
-    query.bindValue(":end_date",     util->getDateSQLiteStringFromDate(_endDate));
-    query.bindValue(":deleted",      util->boolToCharToSQLite(_deleted));
+    query.bindValue(":start_date",   util->getDateDBStringFromDate(_startDate));
+    query.bindValue(":end_date",     util->getDateDBStringFromDate(_endDate));
+    query.bindValue(":deleted",      util->boolToCharToDB(_deleted));
     sqlOK = query.exec();
 
     if (sqlOK)
@@ -6203,7 +5974,7 @@ bool DataProxy_SQLite::addDXCCEntitySubdivision(const QString &_name, const QStr
     return true;
 }
 
-QList<PrimarySubdivision> DataProxy_SQLite::getPrimarySubDivisions(const int _entity, const QString &_pref)
+QList<PrimarySubdivision> DataProxy_DuckDB::getPrimarySubDivisions(const int _entity, const QString &_pref)
 { // Returns the Primary Subdivision for an Entity
   // If _pref is empty, and entity >=0 we look for all the subdivisions of the Entity,
   // If _pref is not empty, we look for the subdivisions with that entity, if none, we look for the number.
@@ -6286,7 +6057,7 @@ QList<PrimarySubdivision> DataProxy_SQLite::getPrimarySubDivisions(const int _en
 }
 
 
-int DataProxy_SQLite::getNumberOfManagedLogs()
+int DataProxy_DuckDB::getNumberOfManagedLogs()
 {
          //qDebug() << Q_FUNC_INFO << " -";
     QSqlQuery query; //query.setForwardOnly(true);
@@ -6317,7 +6088,7 @@ int DataProxy_SQLite::getNumberOfManagedLogs()
     //return -1;
 }
 
-int DataProxy_SQLite::getMaxLogNumber()
+int DataProxy_DuckDB::getMaxLogNumber()
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT MAX(id) FROM logs");
@@ -6347,7 +6118,7 @@ int DataProxy_SQLite::getMaxLogNumber()
     //return -1;
 }
 
-QStringList DataProxy_SQLite::getListOfManagedLogs()
+QStringList DataProxy_DuckDB::getListOfManagedLogs()
 {
     //This function returns the list of log IDs that are being managed
          //qDebug() << Q_FUNC_INFO << " -";
@@ -6377,7 +6148,7 @@ QStringList DataProxy_SQLite::getListOfManagedLogs()
     return qs;
 }
 
-QString DataProxy_SQLite::getStationCallSignFromLog(const int _log)
+QString DataProxy_DuckDB::getStationCallSignFromLog(const int _log)
 {
          //qDebug() << Q_FUNC_INFO << " - " << QString::number(_log)<< QT_ENDL;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -6412,7 +6183,7 @@ QString DataProxy_SQLite::getStationCallSignFromLog(const int _log)
     //return QString();
 }
 
-QStringList DataProxy_SQLite::getStationCallSignsFromLog(const int _log)
+QStringList DataProxy_DuckDB::getStationCallSignsFromLog(const int _log)
 {
    //qDebug() << Q_FUNC_INFO << " -";
    QStringList calls = QStringList();
@@ -6465,7 +6236,7 @@ QStringList DataProxy_SQLite::getStationCallSignsFromLog(const int _log)
    return calls;
 }
 
-QStringList DataProxy_SQLite::getStationCallSignsFromLogWithLoTWPendingToSend(const int _log)
+QStringList DataProxy_DuckDB::getStationCallSignsFromLogWithLoTWPendingToSend(const int _log)
 {
   //qDebug() << Q_FUNC_INFO << ": logNumber: " << _log;
 
@@ -6505,7 +6276,7 @@ QStringList DataProxy_SQLite::getStationCallSignsFromLogWithLoTWPendingToSend(co
     return calls;
 }
 
-QString DataProxy_SQLite::getOperatorsFromLog(const int _log)
+QString DataProxy_DuckDB::getOperatorsFromLog(const int _log)
 {
     //qDebug() << Q_FUNC_INFO << " - " << QString::number(_log)<< QT_ENDL;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -6541,7 +6312,7 @@ QString DataProxy_SQLite::getOperatorsFromLog(const int _log)
   //return QString();
 }
 
-QString DataProxy_SQLite::getCommentsFromLog(const int _log)
+QString DataProxy_DuckDB::getCommentsFromLog(const int _log)
 {
  //qDebug() << Q_FUNC_INFO << ": " << QString::number(_log);
   QSqlQuery query; //query.setForwardOnly(true);
@@ -6574,7 +6345,7 @@ QString DataProxy_SQLite::getCommentsFromLog(const int _log)
   }
 }
 
-QString DataProxy_SQLite::getLogDateFromLog(const int _log)
+QString DataProxy_DuckDB::getLogDateFromLog(const int _log)
 {
        //qDebug() << Q_FUNC_INFO << " - " << QString::number(_log)<< QT_ENDL;
   QSqlQuery query; //query.setForwardOnly(true);
@@ -6609,7 +6380,7 @@ QString DataProxy_SQLite::getLogDateFromLog(const int _log)
   //return QString();
 }
 
-int DataProxy_SQLite::getLogNumberFromQSOId(const int _qsoId)
+int DataProxy_DuckDB::getLogNumberFromQSOId(const int _qsoId)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT lognumber FROM log WHERE id='%1'").arg(_qsoId);
@@ -6640,7 +6411,7 @@ int DataProxy_SQLite::getLogNumberFromQSOId(const int _qsoId)
 
 
 /*
-bool DataProxy_SQLite::fillEmptyDXCCInTheLog()
+bool DataProxy_DuckDB::fillEmptyDXCCInTheLog()
 {
     //qDebug() << Q_FUNC_INFO << " - Start";
     int qsos = getHowManyEmptyDXCCorCont();
@@ -6726,7 +6497,7 @@ bool DataProxy_SQLite::fillEmptyDXCCInTheLog()
 */
 
 
-int DataProxy_SQLite::getHowManyQSOInLog(const int _log, const QList<int> &modeIds)
+int DataProxy_DuckDB::getHowManyQSOInLog(const int _log, const QList<int> &modeIds)
 {
     const QString modeFilter = buildModeInClause(modeIds);
     QString queryString = QString();
@@ -6766,7 +6537,7 @@ int DataProxy_SQLite::getHowManyQSOInLog(const int _log, const QList<int> &modeI
     }
 }
 
-int DataProxy_SQLite::getHowManyConfirmedQSLInLog(const int _log, const QList<int> &modeIds)
+int DataProxy_DuckDB::getHowManyConfirmedQSLInLog(const int _log, const QList<int> &modeIds)
 {
     if (!doesThisLogExist(_log) && (_log>0))
     {
@@ -6809,7 +6580,7 @@ int DataProxy_SQLite::getHowManyConfirmedQSLInLog(const int _log, const QList<in
     }
 }
 
-int DataProxy_SQLite::getHowManyQSLSentInLog(const int _log)
+int DataProxy_DuckDB::getHowManyQSLSentInLog(const int _log)
 {
     if (!doesThisLogExist(_log) && (_log>0))
     {
@@ -6851,7 +6622,7 @@ int DataProxy_SQLite::getHowManyQSLSentInLog(const int _log)
     }
 }
 
-int DataProxy_SQLite::getQSOsWithContinent(const QString &_cont, const int _logNumber)
+int DataProxy_DuckDB::getQSOsWithContinent(const QString &_cont, const int _logNumber)
 {
        //qDebug() << Q_FUNC_INFO << " - " << _cont;
     QSqlQuery query; //query.setForwardOnly(true);
@@ -6859,7 +6630,7 @@ int DataProxy_SQLite::getQSOsWithContinent(const QString &_cont, const int _logN
     bool sqlOK;
     if (_logNumber < 0)
     {
-        queryString = QString("SELECT COUNT (DISTINCT id) FROM log where continent = '%1'").arg(_cont);
+        queryString = QString("SELECT COUNT (DISTINCT id) FROM log where cont = '%1'").arg(_cont);
     }
     else
     {
@@ -6896,7 +6667,7 @@ int DataProxy_SQLite::getQSOsWithContinent(const QString &_cont, const int _logN
     }
 }
 
-int DataProxy_SQLite::getQSOsInBand(const QString &_band, const int _log)
+int DataProxy_DuckDB::getQSOsInBand(const QString &_band, const int _log)
 {
     if (!doesThisLogExist(_log) && (_log>0))
     {
@@ -6944,7 +6715,7 @@ int DataProxy_SQLite::getQSOsInBand(const QString &_band, const int _log)
     }
 }
 
-int DataProxy_SQLite::getQSOsInMode(const QString &_mode, const int _log)
+int DataProxy_DuckDB::getQSOsInMode(const QString &_mode, const int _log)
 {
     if (!doesThisLogExist(_log) && (_log>0))
     {
@@ -6994,9 +6765,8 @@ int DataProxy_SQLite::getQSOsInMode(const QString &_mode, const int _log)
     }
 }
 
-int DataProxy_SQLite::getDXCCInBand(const int _bandid, const bool _confirmed, const int _log)
+int DataProxy_DuckDB::getDXCCInBand(const int _bandid, const bool _confirmed, const int _log)
 { //(SELECT COUNT (DISTINCT dxcc) from log inner join band on log.bandid = band.id where band.name="80M")
-    Q_UNUSED(_bandid);
     if (!doesThisLogExist(_log) && (_log>0))
     {
        return 0;
@@ -7012,19 +6782,20 @@ int DataProxy_SQLite::getDXCCInBand(const int _bandid, const bool _confirmed, co
     QSqlQuery query; //query.setForwardOnly(true);
     if (_log < 0)
     {
-        queryString = QString("SELECT COUNT (DISTINCT dxcc) from log where band.id= :bandid AND (qsl_rcvd= :confirmed OR lotw_qsl_rcvd= :confirmed)");
+        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE bandid = :bandid AND (qsl_rcvd = :confirmed OR lotw_qsl_rcvd = :confirmed)");
     }
     else
     {
-        queryString = QString("SELECT COUNT (DISTINCT dxcc) from log where band.id= :bandid AND log.id= :log AND (qsl_rcvd= :confirmed OR _qsl_rcvd= :confirmed)");
+        queryString = QString("SELECT COUNT (DISTINCT dxcc) FROM log WHERE bandid = :bandid AND lognumber = :log AND (qsl_rcvd = :confirmed OR lotw_qsl_rcvd = :confirmed)");
     }
     if (!query.prepare (queryString))
     {
         return 0;
     }
-    query.bindValue (":confirmed", _confirmedChar);
+    query.bindValue (":bandid", _bandid);
+    query.bindValue (":confirmed", QString(_confirmedChar));
     query.bindValue (":log", _log);
-    bool sqlOK = query.exec(queryString);
+    bool sqlOK = query.exec();
 
     if (sqlOK)
     {
@@ -7049,7 +6820,7 @@ int DataProxy_SQLite::getDXCCInBand(const int _bandid, const bool _confirmed, co
     }
 }
 
-QList<QList<int>> DataProxy_SQLite::getTop10QSOPerDXCC(const int _log)
+QList<QList<int>> DataProxy_DuckDB::getTop10QSOPerDXCC(const int _log)
 {
     //qDebug() << Q_FUNC_INFO << " : " << QString::number(_log);
     QList<QList<int>> result;
@@ -7091,7 +6862,7 @@ QList<QList<int>> DataProxy_SQLite::getTop10QSOPerDXCC(const int _log)
     //return result;
 }
 
-bool DataProxy_SQLite::addNewLog (const QStringList _qs)
+bool DataProxy_DuckDB::addNewLog (const QStringList _qs)
 {
         //qDebug() << Q_FUNC_INFO << " - " << _qs.at(2) << "/" << _qs.at(5) << "/" << _qs.at(6);
       //qDebug() << Q_FUNC_INFO << " - Size: " << QString::number(_qs.size());
@@ -7190,7 +6961,7 @@ bool DataProxy_SQLite::addNewLog (const QStringList _qs)
     //return false;
 }
 
-bool DataProxy_SQLite::doesThisLogExist(const int _log)
+bool DataProxy_DuckDB::doesThisLogExist(const int _log)
 {
     //qDebug() << Q_FUNC_INFO << " - " << QString::number(_log);
     //qDebug() << Q_FUNC_INFO << " - - Name:" << db->getDBName();
@@ -7263,7 +7034,7 @@ bool DataProxy_SQLite::doesThisLogExist(const int _log)
     */
 }
 
-int DataProxy_SQLite::getContinentIdFromContinentShortName(const QString &_n)
+int DataProxy_DuckDB::getContinentIdFromContinentShortName(const QString &_n)
 {
     if (_n.length()!=2)
     {
@@ -7296,7 +7067,7 @@ int DataProxy_SQLite::getContinentIdFromContinentShortName(const QString &_n)
     }
 }
 
-QString DataProxy_SQLite::getContinentShortNameFromEntity(const int _n)
+QString DataProxy_DuckDB::getContinentShortNameFromEntity(const int _n)
 {
     // SELECT DISTINCT dxcc, bandid, modeid, id, lognumber from log WHERE qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' GROUP BY dxcc, bandid, modeid
     QSqlQuery query; //query.setForwardOnly(true);
@@ -7328,7 +7099,7 @@ QString DataProxy_SQLite::getContinentShortNameFromEntity(const int _n)
     }
 }
 
-int DataProxy_SQLite::getContinentIdFromEntity(const int _n)
+int DataProxy_DuckDB::getContinentIdFromEntity(const int _n)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT continent.id FROM entity JOIN continent ON entity.continent=continent.shortname WHERE dxcc='%1'").arg(_n);
@@ -7357,19 +7128,19 @@ int DataProxy_SQLite::getContinentIdFromEntity(const int _n)
     }
 }
 
-QStringList DataProxy_SQLite::getContinentShortNames()
+QStringList DataProxy_DuckDB::getContinentShortNames()
 {
     Adif adif(Q_FUNC_INFO);
     return adif.getContinents();
 }
 
-bool DataProxy_SQLite::isValidContinentShortName(const QString &_n)
+bool DataProxy_DuckDB::isValidContinentShortName(const QString &_n)
 {
     Adif adif(Q_FUNC_INFO);
     return adif.isValidContinent(_n);
 }
 
-bool DataProxy_SQLite::isValidDXCC(const int _e)
+bool DataProxy_DuckDB::isValidDXCC(const int _e)
 {
     QString queryString = QString("SELECT id FROM entity WHERE dxcc ='%1'").arg(_e);
     QSqlQuery query; //query.setForwardOnly(true);
@@ -7405,7 +7176,7 @@ bool DataProxy_SQLite::isValidDXCC(const int _e)
     }
 }
 
-QStringList DataProxy_SQLite::filterValidFields(const QStringList &_fields)
+QStringList DataProxy_DuckDB::filterValidFields(const QStringList &_fields)
 {
     const QStringList validFields = getFields();
     QStringList returningFields;
@@ -7433,7 +7204,7 @@ QStringList DataProxy_SQLite::filterValidFields(const QStringList &_fields)
     return returningFields;
 }
 
-int DataProxy_SQLite::getITUzFromPrefix(const QString &_p)
+int DataProxy_DuckDB::getITUzFromPrefix(const QString &_p)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     // qString queryString = QString("SELECT ituz FROM prefixesofentity WHERE prefix LIKE '%1'").arg(_p);
@@ -7463,7 +7234,7 @@ int DataProxy_SQLite::getITUzFromPrefix(const QString &_p)
     }
 }
 
-int DataProxy_SQLite::getCQzFromPrefix(const QString &_p)
+int DataProxy_DuckDB::getCQzFromPrefix(const QString &_p)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     // qString queryString = QString("SELECT cqz FROM prefixesofentity WHERE prefix LIKE '%1'").arg(_p);
@@ -7493,7 +7264,7 @@ int DataProxy_SQLite::getCQzFromPrefix(const QString &_p)
     }
 }
 
-int DataProxy_SQLite::getCQzFromEntity(const int _n)
+int DataProxy_DuckDB::getCQzFromEntity(const int _n)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT cqz FROM entity WHERE dxcc='%1'").arg(_n);
@@ -7522,7 +7293,7 @@ int DataProxy_SQLite::getCQzFromEntity(const int _n)
     }
 }
 
-int DataProxy_SQLite::getITUzFromEntity(const int _n)
+int DataProxy_DuckDB::getITUzFromEntity(const int _n)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT ituz FROM entity WHERE dxcc='%1'").arg(_n);
@@ -7551,7 +7322,7 @@ int DataProxy_SQLite::getITUzFromEntity(const int _n)
     }
 }
 
-QString DataProxy_SQLite::getEntityNameFromId(const int _n)
+QString DataProxy_DuckDB::getEntityNameFromId(const int _n)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     ensureCacheReady();
@@ -7625,7 +7396,7 @@ QString DataProxy_SQLite::getEntityNameFromId(const int _n)
     */
 }
 
-int DataProxy_SQLite::getEntityIdFromName(const QString &_e)
+int DataProxy_DuckDB::getEntityIdFromName(const QString &_e)
 {
     //qDebug() << Q_FUNC_INFO << " -" << _e;
 
@@ -7660,7 +7431,7 @@ int DataProxy_SQLite::getEntityIdFromName(const QString &_e)
   }
 }
 
-QMap<EntityData, int> DataProxy_SQLite::getAllEntiNameISOAndPrefix()
+QMap<EntityData, int> DataProxy_DuckDB::getAllEntiNameISOAndPrefix()
 {
     QMap<EntityData, int> entities;
     entities.clear();
@@ -7689,7 +7460,7 @@ QMap<EntityData, int> DataProxy_SQLite::getAllEntiNameISOAndPrefix()
     return entities;
 }
 
-QString DataProxy_SQLite::getEntityMainPrefix(const int _entityN)
+QString DataProxy_DuckDB::getEntityMainPrefix(const int _entityN)
 {
     //qDebug() << Q_FUNC_INFO << " -" << QString::number(_entityN);
 
@@ -7730,7 +7501,7 @@ QString DataProxy_SQLite::getEntityMainPrefix(const int _entityN)
     //return QString();
 }
 
-int DataProxy_SQLite::getEntityIdFromMainPrefix(const QString &_e)
+int DataProxy_DuckDB::getEntityIdFromMainPrefix(const QString &_e)
 {
       //qDebug() << Q_FUNC_INFO << " -" << _e;
     int id = -1;
@@ -7763,7 +7534,7 @@ int DataProxy_SQLite::getEntityIdFromMainPrefix(const QString &_e)
 }
 
 /*
-int DataProxy_SQLite::getDXCCFromPrefix(const QString &_p)
+int DataProxy_DuckDB::getDXCCFromPrefix(const QString &_p)
 {
     //qDebug() << Q_FUNC_INFO << " - " << _p << "-";
 
@@ -7808,7 +7579,7 @@ int DataProxy_SQLite::getDXCCFromPrefix(const QString &_p)
 }
 */
 
-bool DataProxy_SQLite::isNewCQz(int _c)
+bool DataProxy_DuckDB::isNewCQz(int _c)
 {
     QSqlQuery query; //query.setForwardOnly(true);
     QString queryString = QString("SELECT id FROM log WHERE cqz='%1'").arg(_c);
@@ -7828,7 +7599,7 @@ bool DataProxy_SQLite::isNewCQz(int _c)
     }
 }
 
-bool DataProxy_SQLite::isNewEntity(int _e)
+bool DataProxy_DuckDB::isNewEntity(int _e)
 {
     if (_e <= 0)
     {
@@ -7866,7 +7637,7 @@ bool DataProxy_SQLite::isNewEntity(int _e)
     //return false;
 }
 
-double DataProxy_SQLite::getLongitudeFromEntity(const int _e)
+double DataProxy_DuckDB::getLongitudeFromEntity(const int _e)
 {
     QString queryString = QString("SELECT longitude FROM entity WHERE dxcc='%1'").arg(_e);
     QSqlQuery query; //query.setForwardOnly(true);
@@ -7895,7 +7666,7 @@ double DataProxy_SQLite::getLongitudeFromEntity(const int _e)
     }
 }
 
-double DataProxy_SQLite::getLatitudeFromEntity(const int _e)
+double DataProxy_DuckDB::getLatitudeFromEntity(const int _e)
 {
     QString queryString = QString("SELECT latitude FROM entity WHERE dxcc='%1'").arg(_e);
     QSqlQuery query; //query.setForwardOnly(true);
@@ -7926,7 +7697,7 @@ double DataProxy_SQLite::getLatitudeFromEntity(const int _e)
     }
 }
 
-QString DataProxy_SQLite::getEntityPrefixes(const int _enti)
+QString DataProxy_DuckDB::getEntityPrefixes(const int _enti)
 {
     if (_enti<=0)
     {
@@ -7967,7 +7738,7 @@ QString DataProxy_SQLite::getEntityPrefixes(const int _enti)
     }
 }
 
-QStringList DataProxy_SQLite::getSpecialCallsigns()
+QStringList DataProxy_DuckDB::getSpecialCallsigns()
 {
     //qDebug() << Q_FUNC_INFO;
     QString aux = QString();
@@ -8001,7 +7772,7 @@ QStringList DataProxy_SQLite::getSpecialCallsigns()
     return qs;
 }
 
-QList<DataProxy_SQLite::SpecialCallsignInfo> DataProxy_SQLite::getSpecialCallsignPairs()
+QList<DataProxy_DuckDB::SpecialCallsignInfo> DataProxy_DuckDB::getSpecialCallsignPairs()
 {
     QList<SpecialCallsignInfo> result;
     QSqlQuery query;
@@ -8025,7 +7796,7 @@ QList<DataProxy_SQLite::SpecialCallsignInfo> DataProxy_SQLite::getSpecialCallsig
     return result;
 }
 
-bool DataProxy_SQLite::addSpecialCallsign(const QString &callsign, int dxccId, int cqz, int ituz)
+bool DataProxy_DuckDB::addSpecialCallsign(const QString &callsign, int dxccId, int cqz, int ituz)
 {
     // If a zone is not provided (< 1), fall back to the entity's default
     if (cqz  < 1) cqz  = getCQzFromEntity(dxccId);
@@ -8035,7 +7806,7 @@ bool DataProxy_SQLite::addSpecialCallsign(const QString &callsign, int dxccId, i
 
     const QString prefix = "=" + callsign.toUpper();
     QSqlQuery query;
-    query.prepare("INSERT OR REPLACE INTO prefixesofentity (prefix, dxcc, cqz, ituz) VALUES (?, ?, ?, ?)");
+    query.prepare("INSERT INTO prefixesofentity (prefix, dxcc, cqz, ituz) VALUES (?, ?, ?, ?) ON CONFLICT (prefix, dxcc) DO UPDATE SET cqz = excluded.cqz, ituz = excluded.ituz");
     query.addBindValue(prefix);
     query.addBindValue(dxccId);
     query.addBindValue(cqz);
@@ -8048,7 +7819,7 @@ bool DataProxy_SQLite::addSpecialCallsign(const QString &callsign, int dxccId, i
     return true;
 }
 
-bool DataProxy_SQLite::removeSpecialCallsign(const QString &callsign)
+bool DataProxy_DuckDB::removeSpecialCallsign(const QString &callsign)
 {
     const QString prefix = "=" + callsign.toUpper();
     QSqlQuery query;
@@ -8062,7 +7833,7 @@ bool DataProxy_SQLite::removeSpecialCallsign(const QString &callsign)
     return query.numRowsAffected() > 0;
 }
 
-int DataProxy_SQLite::getKLogSubEntityForCallsign(const QString &callsign, int baseDxcc)
+int DataProxy_DuckDB::getKLogSubEntityForCallsign(const QString &callsign, int baseDxcc)
 {
     // Inverse of the +1000 loop in World::readCTYCSV(): given the ARRL DXCC
     // (e.g. 248 for Italy), find the longest prefix in prefixesofentity whose
@@ -8083,7 +7854,7 @@ int DataProxy_SQLite::getKLogSubEntityForCallsign(const QString &callsign, int b
 }
 
 /*
-bool DataProxy_SQLite::getFreqHashData()
+bool DataProxy_DuckDB::getFreqHashData()
 {
     // 1. Efficiency: Set forward-only flag for quicker sequential reads
     QSqlQuery query;
@@ -8126,7 +7897,7 @@ bool DataProxy_SQLite::getFreqHashData()
 }
 */
 
-QHash<QString, int> DataProxy_SQLite::getWorldData()
+QHash<QString, int> DataProxy_DuckDB::getWorldData()
 {
     QHash<QString, int> world;
 
@@ -8166,7 +7937,7 @@ QHash<QString, int> DataProxy_SQLite::getWorldData()
     return world;
 }
 
-QStringList DataProxy_SQLite::getLongPrefixes()
+QStringList DataProxy_DuckDB::getLongPrefixes()
 {//select prefix FROM prefixesofentity WHERE (length(prefix)>2) AND (length(prefix)<6)  AND (prefix NOT LIKE '%/%')
     //qDebug() << Q_FUNC_INFO;
     QString aux = QString();
@@ -8202,7 +7973,7 @@ QStringList DataProxy_SQLite::getLongPrefixes()
     return qs;
 }
 
-QStringList DataProxy_SQLite::getEntitiesNames(bool _dxccOnly)
+QStringList DataProxy_DuckDB::getEntitiesNames(bool _dxccOnly)
 {
     //qDebug()  << Q_FUNC_INFO << " -" ;
 
@@ -8246,7 +8017,7 @@ QStringList DataProxy_SQLite::getEntitiesNames(bool _dxccOnly)
     return qs;
 }
 
-QStringList DataProxy_SQLite::getEntitiesIds()
+QStringList DataProxy_DuckDB::getEntitiesIds()
 {
     QString aux = QString();
     QStringList qs;
@@ -8280,7 +8051,7 @@ QStringList DataProxy_SQLite::getEntitiesIds()
     return qs;
 }
 
-int DataProxy_SQLite::getHowManyEntities()
+int DataProxy_DuckDB::getHowManyEntities()
 {
     QSqlQuery query;
     QString queryString = QString("SELECT count(id) FROM entity");
@@ -8310,7 +8081,7 @@ int DataProxy_SQLite::getHowManyEntities()
     }
 }
 
-int DataProxy_SQLite::getMaxEntityID(bool limit)
+int DataProxy_DuckDB::getMaxEntityID(bool limit)
 {
     //SELECT MAX (dxcc) FROM entity WHERE dxcc<1000
     QSqlQuery query;
@@ -8349,7 +8120,7 @@ int DataProxy_SQLite::getMaxEntityID(bool limit)
     }
 }
 
-QList<int> DataProxy_SQLite::getListOfDXCCIds()
+QList<int> DataProxy_DuckDB::getListOfDXCCIds()
 {
     QSqlQuery query;
     //query.setForwardOnly(true);
@@ -8380,13 +8151,13 @@ QList<int> DataProxy_SQLite::getListOfDXCCIds()
     return entities;
 }
 
-bool DataProxy_SQLite::updateISONames()
+bool DataProxy_DuckDB::updateISONames()
 {
     //qDebug()  << Q_FUNC_INFO << " -" ;
     return db->updateTheEntityTableISONames();
 }
 
-QString DataProxy_SQLite::getISOName(const int _n)
+QString DataProxy_DuckDB::getISOName(const int _n)
 {
     //qDebug()  << Q_FUNC_INFO << " - " << QString::number(_n) ;
     if (_n <= 0 )
@@ -8446,14 +8217,14 @@ QString DataProxy_SQLite::getISOName(const int _n)
     }
 }
 
- bool DataProxy_SQLite::addPrimarySubdivisions()
+ bool DataProxy_DuckDB::addPrimarySubdivisions()
  {
     //qDebug() << Q_FUNC_INFO;
      return db->populateTablePrimarySubdivisions();
  }
 
  /*
-int DataProxy_SQLite::getPrefixId(const QString &_qrz)
+int DataProxy_DuckDB::getPrefixId(const QString &_qrz)
 {
     //qDebug() << Q_FUNC_INFO << ": -" << _qrz <<"-";
     //TODO: Instead of going from long to short, identify prefixes from the begining:
@@ -8483,7 +8254,7 @@ int DataProxy_SQLite::getPrefixId(const QString &_qrz)
 }
 */
 
-void DataProxy_SQLite::setLogLevel (const DebugLogLevel _l)
+void DataProxy_DuckDB::setLogLevel (const DebugLogLevel _l)
 {
     logEvent (Q_FUNC_INFO, "Start", Debug);
     logLevel = _l;
@@ -8491,13 +8262,13 @@ void DataProxy_SQLite::setLogLevel (const DebugLogLevel _l)
     logEvent (Q_FUNC_INFO, "END", Debug);
 }
 
-void DataProxy_SQLite::logEvent(const QString &_func, const QString &_msg,  DebugLogLevel _level)
+void DataProxy_DuckDB::logEvent(const QString &_func, const QString &_msg,  DebugLogLevel _level)
 {
     if (logLevel<=_level)
         emit debugLog (_func, _msg, _level);
 }
 
-QString DataProxy_SQLite::getADIFValueFromRec(const QSqlRecord& _rec, const QString &_fieldName)
+QString DataProxy_DuckDB::getADIFValueFromRec(const QSqlRecord& _rec, const QString &_fieldName)
 {// To refactor the getADIFFromQSOQuery function
     return _rec.value (_fieldName).toString ();
 
@@ -8511,7 +8282,7 @@ QString DataProxy_SQLite::getADIFValueFromRec(const QSqlRecord& _rec, const QStr
 }
 
 
-QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bool _justMarked, bool _onlyRequested, const int _logN )
+QString DataProxy_DuckDB::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bool _justMarked, bool _onlyRequested, const int _logN )
 {   //qDebug() << Q_FUNC_INFO << ": " <<  query.lastQuery();
     //qDebug() << Q_FUNC_INFO << ": START";
         //TODO:
@@ -8556,11 +8327,11 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
     qso.setHamLogEUStatus(getADIFValueFromRec(rec, "hamlogeu_qso_upload_status"));
     QDateTime tDateTime;
     aux = getADIFValueFromRec(rec, "hamlogeu_qso_upload_date");
-        tDateTime = util->getDateTimeFromSQLiteString(aux);
+        tDateTime = util->getDateTimeFromDBString(aux);
     qso.setHamLogEUUpdateDate(tDateTime.date());
 
     aux = getADIFValueFromRec(rec, "hamqth_qso_upload_date");
-        tDateTime = util->getDateTimeFromSQLiteString(aux);
+        tDateTime = util->getDateTimeFromDBString(aux);
     qso.setHamQTHUpdateDate(tDateTime.date());
     // qso.setHamQTHUpdateDate(getADIFValueFromRec(rec, "hamqth_qso_upload_date"));
     qso.setHamQTHStatus(getADIFValueFromRec(rec, "hamqth_qso_upload_status"));
@@ -8576,7 +8347,7 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
 
 
     aux = getADIFValueFromRec(rec, "qso_date");
-        tDateTime = util->getDateTimeFromSQLiteString(aux);
+        tDateTime = util->getDateTimeFromDBString(aux);
     qso.setDateTimeOn(tDateTime);
 
 
@@ -8614,7 +8385,7 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
         qso.setStationCallsign(getADIFValueFromRec(rec, "station_callsign"));
 
     aux = getADIFValueFromRec(rec, "qso_date_off");
-        tDateTime = util->getDateTimeFromSQLiteString(aux);
+        tDateTime = util->getDateTimeFromDBString(aux);
     qso.setDateOff(tDateTime.date());
     qso.setTimeOff(tDateTime.time());
 
@@ -8672,10 +8443,10 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
     qso.setEmail(getADIFValueFromRec(rec, "email"));
 
     aux = getADIFValueFromRec(rec, "eqsl_qslrdate");
-        qso.setEQSLQSLRDate(util->getDateFromSQliteString(aux));
+        qso.setEQSLQSLRDate(util->getDateFromDBString(aux));
 
     aux = getADIFValueFromRec(rec, "eqsl_qslsdate");
-        qso.setEQSLQSLSDate(util->getDateFromSQliteString(aux));
+        qso.setEQSLQSLSDate(util->getDateFromDBString(aux));
 
 
     qso.setEQSLQSL_RCVD(getADIFValueFromRec(rec, "eqsl_qsl_rcvd"));
@@ -8686,7 +8457,7 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
         qso.setForceInit(util->QStringToBool(getADIFValueFromRec(rec, "force_init")));
 
     aux = getADIFValueFromRec(rec, "hrdlog_qso_upload_date");
-        qso.setHRDUpdateDate(util->getDateFromSQliteString(aux));
+        qso.setHRDUpdateDate(util->getDateFromDBString(aux));
     qso.setHRDLogStatus(getADIFValueFromRec(rec, "hrdlog_qso_upload_status"));
 
     qso.setMyAntenna(getADIFValueFromRec(rec, "my_antenna"));
@@ -8711,21 +8482,21 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
     qso.setMyLongitude(getADIFValueFromRec(rec, "my_lon"));
 
     aux = getADIFValueFromRec(rec, "lotw_qslrdate");
-        qso.setLoTWQSLRDate(util->getDateFromSQliteString(aux));
+        qso.setLoTWQSLRDate(util->getDateFromDBString(aux));
 
     aux = getADIFValueFromRec(rec, "lotw_qslsdate");
-        qso.setLoTWQSLSDate(util->getDateFromSQliteString(aux));
+        qso.setLoTWQSLSDate(util->getDateFromDBString(aux));
 
     qso.setLoTWQSL_RCVD(getADIFValueFromRec(rec, "lotw_qsl_rcvd"));
     qso.setLoTWQSL_SENT(getADIFValueFromRec(rec, "lotw_qsl_sent"));
 
     aux = getADIFValueFromRec(rec, "clublog_qso_upload_date");
-        qso.setClubLogDate(util->getDateFromSQliteString(aux));
+        qso.setClubLogDate(util->getDateFromDBString(aux));
 
     qso.setClubLogStatus(getADIFValueFromRec(rec, "clublog_qso_upload_status"));
 
     aux = getADIFValueFromRec(rec, "qrzcom_qso_upload_date");
-        qso.setQRZCOMDate(util->getDateFromSQliteString(aux));
+        qso.setQRZCOMDate(util->getDateFromDBString(aux));
 
     qso.setQRZCOMStatus(getADIFValueFromRec(rec, "qrzcom_qso_upload_status"));
 
@@ -8761,10 +8532,10 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
     qso.setQSLMsg(getADIFValueFromRec(rec, "qslmsg"));
 
     aux = getADIFValueFromRec(rec, "qslrdate");
-        qso.setQSLRDate(util->getDateFromSQliteString(aux));
+        qso.setQSLRDate(util->getDateFromDBString(aux));
 
     aux = getADIFValueFromRec(rec, "qslsdate");
-        qso.setQSLSDate(util->getDateFromSQliteString(aux));
+        qso.setQSLSDate(util->getDateFromDBString(aux));
     qso.setQSL_RCVD(getADIFValueFromRec(rec, "qsl_rcvd"));
     qso.setQSLRecVia(getADIFValueFromRec(rec, "qsl_rcvd_via"));
 
@@ -8814,7 +8585,7 @@ QString DataProxy_SQLite::getADIFFromQSOQuery(QSqlRecord rec, ExportMode _em, bo
    return  qso.getADIF();
 }
 
-bool DataProxy_SQLite::showInvalidCallMessage(const QString &_call){
+bool DataProxy_DuckDB::showInvalidCallMessage(const QString &_call){
     QMessageBox msgBox;
     msgBox.setIcon(QMessageBox::Warning);
     msgBox.setWindowTitle(tr("KLog - Invalid call detected"));
@@ -8850,7 +8621,7 @@ bool DataProxy_SQLite::showInvalidCallMessage(const QString &_call){
     }
 }
 
-QList<QSO*> DataProxy_SQLite::getSatDXCCStats(int _log)
+QList<QSO*> DataProxy_DuckDB::getSatDXCCStats(int _log)
 {
     QList<QSO*> _qsos;
     QString stringQuery;
@@ -8886,7 +8657,7 @@ QList<QSO*> DataProxy_SQLite::getSatDXCCStats(int _log)
         QSqlRecord rec = query.record();
 
         _qso->setCall(query.value(rec.indexOf("call")).toString());
-        _qso->setDateTimeOn(util->getDateTimeFromSQLiteString(query.value(rec.indexOf("qso_date")).toString()));
+        _qso->setDateTimeOn(util->getDateTimeFromDBString(query.value(rec.indexOf("qso_date")).toString()));
         _qso->setBand(query.value(rec.indexOf("bandname")).toString());
         _qso->setMode(query.value(rec.indexOf("modename")).toString());
         _qso->setSatName(query.value(rec.indexOf("sat_name")).toString());
@@ -8901,7 +8672,7 @@ QList<QSO*> DataProxy_SQLite::getSatDXCCStats(int _log)
 }
 
 
-QList<QSO *> DataProxy_SQLite::getGridStats(int _log)
+QList<QSO *> DataProxy_DuckDB::getGridStats(int _log)
 {
     //qDebug() << Q_FUNC_INFO <<  ": log = " << QString::number(_log);
     QList<QSO*> _qsos;
@@ -8980,7 +8751,7 @@ QList<QSO *> DataProxy_SQLite::getGridStats(int _log)
     return _qsos;
 }
 
-QList<QSO *> DataProxy_SQLite::getSatGridStats(int _log)
+QList<QSO *> DataProxy_DuckDB::getSatGridStats(int _log)
 {
     //qDebug() << Q_FUNC_INFO << " - log = " << QString::number(_log);
 
@@ -9026,7 +8797,7 @@ QList<QSO *> DataProxy_SQLite::getSatGridStats(int _log)
                 _qso->setCall((query.value(nameCol)).toString());
 
                 nameCol = rec.indexOf("qso_date");
-                                _qso->setDateTimeOn (util->getDateTimeFromSQLiteString((query.value(nameCol)).toString()));
+                                _qso->setDateTimeOn (util->getDateTimeFromDBString((query.value(nameCol)).toString()));
 
                 nameCol = rec.indexOf("bandid");
                 //qDebug() << Q_FUNC_INFO << " - bandid" << QString::number((query.value(nameCol)).toInt());
@@ -9068,7 +8839,7 @@ QList<QSO *> DataProxy_SQLite::getSatGridStats(int _log)
     return _qsos;
 }
 
-int DataProxy_SQLite::getFieldInBand(ValidFieldsForStats _field, const QString &_band, bool confirmedOnly, QString _mode, int _log, const QList<int> &modeIds)
+int DataProxy_DuckDB::getFieldInBand(ValidFieldsForStats _field, const QString &_band, bool confirmedOnly, QString _mode, int _log, const QList<int> &modeIds)
 {
     //qDebug() << Q_FUNC_INFO << ": " << _band << "/" << _mode << "/" << QString::number(_log) ;
 
@@ -9097,7 +8868,7 @@ int DataProxy_SQLite::getFieldInBand(ValidFieldsForStats _field, const QString &
     {
         case DXCC:
             field = "dxcc";
-            specialField = field + " <>'' AND dxcc<1000 AND dxcc>0";
+            specialField = "dxcc<1000 AND dxcc>0";
 
         break;
         case GridSquare:
@@ -9176,7 +8947,7 @@ int DataProxy_SQLite::getFieldInBand(ValidFieldsForStats _field, const QString &
     return 0;
 }
 
-QString DataProxy_SQLite::generateGroupingKey(const QString &call, int bandId, int modeId)
+QString DataProxy_DuckDB::generateGroupingKey(const QString &call, int bandId, int modeId)
 {
     //qDebug() << Q_FUNC_INFO << " - Start";
     return QString("%1|%2|%3")
@@ -9185,7 +8956,7 @@ QString DataProxy_SQLite::generateGroupingKey(const QString &call, int bandId, i
             .arg(modeId);
 }
 
-int DataProxy_SQLite::findDuplicateId(const QString &call, const QDateTime &newTime,
+int DataProxy_DuckDB::findDuplicateId(const QString &call, const QDateTime &newTime,
                                        int bandId, int modeId, int marginSeconds)
 {
     ensureDupeCacheReady();
@@ -9202,24 +8973,25 @@ int DataProxy_SQLite::findDuplicateId(const QString &call, const QDateTime &newT
     return -1;
 }
 
-void DataProxy_SQLite::loadDuplicateCache(int logId)
+void DataProxy_DuckDB::loadDuplicateCache(int logId)
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
     m_dupeCacheLoading = true;
     m_qsoCache.clear();
     m_dupeCacheFuture = QtConcurrent::run(
-        &DataProxy_SQLite::loadDupeCacheBG, util->getKLogDBFile(), logId);
+        &DataProxy_DuckDB::loadDupeCacheBG, m_dbPath, logId);
     logEvent(Q_FUNC_INFO, "END - background load launched", Debug);
 }
 
-DataProxy_SQLite::DupeCacheData
-DataProxy_SQLite::loadDupeCacheBG(const QString &dbPath, int logId)
+DataProxy_DuckDB::DupeCacheData
+DataProxy_DuckDB::loadDupeCacheBG(const QString &dbPath, int logId)
 {
     DupeCacheData result;
     const QString connName = QString("klog_dupe_bg_%1")
         .arg(reinterpret_cast<quintptr>(QThread::currentThread()), 0, 16);
     {
-        QSqlDatabase bgDb = QSqlDatabase::addDatabase("QSQLITE", connName);
+        DuckDBDriver::registerDriver();
+        QSqlDatabase bgDb = QSqlDatabase::addDatabase(DuckDBDriver::driverName(), connName);
         bgDb.setDatabaseName(dbPath);
         if (!bgDb.open()) {
             QSqlDatabase::removeDatabase(connName);
@@ -9242,7 +9014,7 @@ DataProxy_SQLite::loadDupeCacheBG(const QString &dbPath, int logId)
                 const int band = q.value(3).toInt();
                 const int mode = q.value(4).toInt();
                 const QDateTime dt = normalizeForCache(
-                    util.getDateTimeFromSQLiteString(q.value(2).toString()));
+                    util.getDateTimeFromDBString(q.value(2).toString()));
                 if (dt.isValid())
                     result.insert(generateGroupingKey(call, band, mode), QsoInfo(id, dt));
             }
@@ -9253,7 +9025,7 @@ DataProxy_SQLite::loadDupeCacheBG(const QString &dbPath, int logId)
     return result;
 }
 
-void DataProxy_SQLite::ensureDupeCacheReady()
+void DataProxy_DuckDB::ensureDupeCacheReady()
 {
     if (!m_dupeCacheLoading) return;
     m_dupeCacheLoading = false;
@@ -9261,37 +9033,37 @@ void DataProxy_SQLite::ensureDupeCacheReady()
     logEvent(Q_FUNC_INFO, QString("Cache populated: %1 entries").arg(m_qsoCache.count()), Debug);
 }
 
-void DataProxy_SQLite::addDuplicateCache(int _qsoId, const QSO &qso, const int _bandId, const int _modeId)
+void DataProxy_DuckDB::addDuplicateCache(int _qsoId, const QSO &qso, const int _bandId, const int _modeId)
 {
     ensureDupeCacheReady();
     QString key = generateGroupingKey(qso.getCall(), _bandId, _modeId);
     m_qsoCache.insert(key, QsoInfo(_qsoId, normalizeForCache(qso.getDateTimeOn())));
 }
 
-void DataProxy_SQLite::clearDuplicateCache()
+void DataProxy_DuckDB::clearDuplicateCache()
 {
     m_dupeCacheLoading = false; // descarta cualquier carga BG pendiente
     m_qsoCache.clear();
 }
 
-bool DataProxy_SQLite::beginTransaction()
+bool DataProxy_DuckDB::beginTransaction()
 {
     prepareStaticQueries();
     //QSqlDatabase::database().transaction();
     return db->beginTransaction();
 }
 
-bool DataProxy_SQLite::commitTransaction()
+bool DataProxy_DuckDB::commitTransaction()
 {
     return db->commitTransaction();
 }
 
-bool DataProxy_SQLite::rollbackTransaction()
+bool DataProxy_DuckDB::rollbackTransaction()
 {
     return db->rollbackTransaction();
 }
 
-void DataProxy_SQLite::slotCaptureDebugLogs(const QString &_func, const QString &_msg, DebugLogLevel _l)
+void DataProxy_DuckDB::slotCaptureDebugLogs(const QString &_func, const QString &_msg, DebugLogLevel _l)
 {
     logEvent(_func, _msg, _l);
 }

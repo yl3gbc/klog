@@ -1,5 +1,5 @@
 #include "wsjtxlogwatcher.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QSqlQuery>
 
-WSJTXLogWatcher::WSJTXLogWatcher(DataProxy_SQLite *dp, QObject *parent)
+WSJTXLogWatcher::WSJTXLogWatcher(DataProxy_DuckDB *dp, QObject *parent)
     : QObject(parent), dataProxy(dp)
 {
     debounce.setSingleShot(true);
@@ -77,7 +77,7 @@ void WSJTXLogWatcher::doCheck()
             .arg(d.left(4), d.mid(4,2), d.mid(6,2), t.left(2), t.mid(2,2));
 
         QSqlQuery q;
-        q.prepare("SELECT count(*) FROM log WHERE call=:c AND substr(qso_date,1,16)=:d");
+        q.prepare("SELECT count(*) FROM log WHERE call=:c AND substr(CAST(qso_date AS VARCHAR),1,16)=:d");
         q.bindValue(":c", call);
         q.bindValue(":d", iso);
         if (q.exec() && q.next() && q.value(0).toInt() == 0)

@@ -30,7 +30,7 @@
 #include "setuppagesubdivisionnew.h"
 
 
-SetupPageSubdivisionNew::SetupPageSubdivisionNew(DataProxy_SQLite *dp, QWidget *parent)
+SetupPageSubdivisionNew::SetupPageSubdivisionNew(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "SetupPageSubdivisionNew::SetupPageSubdivisionNew"  ;
     Q_UNUSED(parent);

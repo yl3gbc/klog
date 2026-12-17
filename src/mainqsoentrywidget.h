@@ -28,7 +28,7 @@
 #include <QObject>
 #include <QWidget>
 #include <QtWidgets>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "frequency.h"
 #include "qso.h"
 #include "utilities.h"
@@ -39,7 +39,7 @@ class MainQSOEntryWidget : public QWidget
     friend class tst_MainWindow;
 
 public:    
-    explicit MainQSOEntryWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainQSOEntryWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainQSOEntryWidget();
     void setBands(const QStringList &_bands);
     void setModes(const QStringList &_modes);
@@ -138,7 +138,7 @@ private:
     void setDateAndTimeInternally();
     bool updateBandComboBox(const QString &_band); // If a new band arrives, we add it if possible to KLog
     bool newBandNeededForFreq(const Frequency _f);
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     QGroupBox *qrzgroupBox;//, *searchgroupBox;
     QLineEdit *qrzLineEdit;
     QComboBox *bandComboBox, *modeComboBox;

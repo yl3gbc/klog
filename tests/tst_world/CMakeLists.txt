@@ -19,11 +19,13 @@ file(GLOB TEST_HEADERS "*.h")
 add_executable(tst_world
     ${TEST_SOURCES}
     ../../src/world.cpp
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/qso.cpp
     ../../src/callsign.cpp
     ../../src/utilities.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/datacache.cpp
     ../../src/database/queryexecutor.cpp
     ../../src/database/db_adif_primary_subdvisions_data.cpp
@@ -33,10 +35,12 @@ add_executable(tst_world
 
     ${TEST_HEADERS}
     ../../src/world.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/locator.h
     ../../src/utilities.h
     ../../src/database/database.h
+    ../../src/database/duckdbdriver.h
+    ../../src/profilemanager.h
     ../../src/database/datacache.h
     ../../src/database/queryexecutor.h
     ../../src/database/db_adif_primary_subdvisions_data.h
@@ -48,6 +52,7 @@ add_executable(tst_world
 
 # Link with Qt6 Core and Test
 target_link_libraries(tst_world
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Concurrent
     Qt6::Test

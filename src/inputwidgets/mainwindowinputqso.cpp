@@ -30,7 +30,7 @@
 #include "mainwindowinputqso.h"
 #include <QDebug>
 
-MainWindowInputQSO::MainWindowInputQSO(DataProxy_SQLite *dp, QWidget *parent) :
+MainWindowInputQSO::MainWindowInputQSO(DataProxy_DuckDB *dp, QWidget *parent) :
     QWidget(parent)
 {
    //qDebug() << Q_FUNC_INFO << " - Start";

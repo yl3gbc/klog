@@ -26,6 +26,7 @@
 
 #include "database.h"
 #include "../adif.h"
+#include "../profilemanager.h"
 #include "db_adif_primary_subdvisions_data.h"
 //#include <qDebug>
 
@@ -184,46 +185,33 @@ QString DataBase::getDBName()
 QStringList DataBase::getColumnNamesFromTable(const QString &_tableName)
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
-   //qDebug() << Q_FUNC_INFO << " - Start: " << _tableName;
-    QSqlQuery query;
-
-    QString queryString;
-    if (_tableName == "log")
-    {
-        queryString = "PRAGMA table_info(log)";
-    }
-    else
-    {
+    if (_tableName != QLatin1String("log"))
         return QStringList();
-    }
-    // query.prepare(queryString);
-    // query.bindValue(":table", _tableName);
 
-    bool sqlOK = query.exec(queryString);
-    //qDebug() << Q_FUNC_INFO << " - last query: " << query.lastQuery();
+    QSqlQuery query;
+    query.prepare(QStringLiteral(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'main' AND table_name = :table ORDER BY ordinal_position"));
+    query.bindValue(QStringLiteral(":table"), _tableName);
+
     QStringList list;
-
-    if (sqlOK)
+    if (query.exec())
     {
-        //qDebug() << Q_FUNC_INFO << " - query: OK";
         while (query.next())
         {
-            //qDebug() << Q_FUNC_INFO << " - column: " << query.value(1).toString();
-            QString columnName = query.value(1).toString();
-            if ((!columnName.isEmpty()) && (columnName.toUpper() != "ID"))
-            {
-                list << columnName;
-            }
+            const QString columnName = query.value(0).toString();
+            // id and the profile references are not QSO (ADIF) fields
+            if (columnName.isEmpty() || columnName == QLatin1String("id")
+                || columnName == QLatin1String("profile_id") || columnName == QLatin1String("variant_id"))
+                continue;
+            list << columnName;
         }
     }
     else
     {
-        //qDebug() << Q_FUNC_INFO << " - query: NOK";
         queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
     }
-
     query.finish();
-    //qDebug() << Q_FUNC_INFO << " - END";
     logEvent(Q_FUNC_INFO, "END", Debug);
     return list;
 }
@@ -232,18 +220,18 @@ QStringList DataBase::getColumnNamesFromTable(const QString &_tableName)
 void DataBase::compress()
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
-    // qSqlDatabase db = QSqlDatabase::database();
-    if (!db.open()) { /* Flawfinder: ignore */
-        QMessageBox::warning(nullptr, QObject::tr("Database Error"),
-                             db.lastError().text());
-    }
-   else
+    if (!db.isOpen() && !db.open())
     {
-        QSqlQuery query("VACUUM;");
-        query.exec("VACUUM;");
+        QMessageBox::warning(nullptr, QObject::tr("Database Error"), db.lastError().text());
+    }
+    else
+    {
+        // Writes the write-ahead log into the database file and reclaims the free space.
+        execQuery(Q_FUNC_INFO, QStringLiteral("CHECKPOINT"));
     }
     logEvent(Q_FUNC_INFO, "END", Debug);
 }
+
 
 bool DataBase::reConnect(const QString &_DBName)
 {
@@ -264,395 +252,264 @@ bool DataBase::reConnect(const QString &_DBName)
 
 bool DataBase::createConnection(const QString &function, bool newDB)
 {
-    //qDebug() << Q_FUNC_INFO <<  " - Start";
-    //qDebug() << Q_FUNC_INFO <<  " :" << function << "-" << QString::number(dbVersion) << "/" << softVersion ;
     logEvent(Q_FUNC_INFO, "Start", Devel);
     Q_UNUSED(function);
     Q_UNUSED(newDB);
-    QString stringQuery;
-    QSqlQuery query;
-    //qDebug() << Q_FUNC_INFO << ": check if open";
 
     if (!db.isOpen())
     {
-       //qDebug() << Q_FUNC_INFO << ": DB NOT Opened" ;
         if (!db.isValid())
         {
-            //qDebug() << Q_FUNC_INFO << ": DB is not valid, let's call addDataBase"  ;
-            if (!db.isOpen())
-            {
-                //qDebug() << Q_FUNC_INFO << ": DB is NOT open, let's open: connection name" << db.connectionName();
-                QSqlDatabase::removeDatabase("qt_sql_default_connection");
-                db = QSqlDatabase::addDatabase("QSQLITE");
-            }
-
-            //qDebug() << Q_FUNC_INFO << ": Now we call setDatabaseName"  ;
-            db.setDatabaseName(dbName);
-            //qDebug() <<Q_FUNC_INFO << ": end of not valid"  ;
+            QSqlDatabase::removeDatabase(QStringLiteral("qt_sql_default_connection"));
+            DuckDBDriver::registerDriver();
+            db = QSqlDatabase::addDatabase(DuckDBDriver::driverName());
         }
-        //qDebug() << Q_FUNC_INFO << ": end of valid check, let's try if it is open"  ;
+        db.setDatabaseName(dbName);
+
         if (!db.open()) /* Flawfinder: ignore */
         {
-            //qDebug() << Q_FUNC_INFO << ": Not open "  ;
             QMessageBox::warning(nullptr, QObject::tr("Database Error"), db.lastError().text());
-            //qDebug() << Q_FUNC_INFO << ": DB creation ERROR"  ;
-            // emit debugLog(Q_FUNC_INFO, "1", 7);
             logEvent(Q_FUNC_INFO, "END-1", Debug);
             return false;
         }
-        else
+
+        if (!isTheDBCreated())
         {
-            //qDebug() << Q_FUNC_INFO << ": created and opened after the creation" ;
-            if (!isTheDBCreated())
+            if (!createDataBase())
             {
-                //qDebug() << Q_FUNC_INFO << ": DB is still not created"  ;
-                if (!createDataBase())
-                {
-                    //qDebug() << Q_FUNC_INFO << ":DB creation failed!!"  ;
-                    logEvent(Q_FUNC_INFO, "END-2", Debug);
-                    return false;
-                }
-                //qDebug() << Q_FUNC_INFO << ": After creation"  ;
-                setPragma();
+                logEvent(Q_FUNC_INFO, "END-2", Debug);
+                return false;
             }
         }
     }
-    else
-    {
-        //qDebug() << Q_FUNC_INFO << ": No Error, DB is open";
-    }
-
 
     logEvent(Q_FUNC_INFO, "END", Debug);
-    //qDebug() << Q_FUNC_INFO <<  " - END";
     return unMarkAllQSO();
 }
 
-bool DataBase::setPragma()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start"  ;
-    QSqlQuery query;
-    // Use Write-Ahead Logging (allows readers to not block writers)
-    if (!query.exec("PRAGMA journal_mode=WAL;")) return false;
 
-    // NORMAL is safe enough for WAL mode, significantly faster than FULL
-    if (!query.exec("PRAGMA synchronous=NORMAL;")) return false;
 
-    // Increase cache size (e.g., -20000 = 20MB approx)
-    if (!query.exec("PRAGMA cache_size=-20000;")) return false;
 
-    // Store temporary tables in RAM
-    if (!query.exec("PRAGMA temp_store=MEMORY;")) return false;
-
-    return true;
-}
 
 bool DataBase::isTheDBCreated()
 {
-    //qDebug() << Q_FUNC_INFO << " - Start : " << QString::number(constrid)  ;
     logEvent(Q_FUNC_INFO, "Start", Devel);
+    if (!isTheTableExisting(QStringLiteral("softwarecontrol")))
+        return false;
+
     QSqlQuery query;
-    int _num = 0;
-    // qString stringQuery ("SELECT name FROM sqlite_sequence WHERE name='softwarecontrol'");
-    QString stringQuery ("SELECT count(id) FROM softwarecontrol");
-    bool sqlOK = query.exec(stringQuery);
-    if (!sqlOK)
+    if (!query.exec(QStringLiteral("SELECT count(id) FROM softwarecontrol")))
     {
         queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        query.finish();
-        logEvent(Q_FUNC_INFO, "END-1", Debug);
         return false;
     }
-
-    if (!query.next())
-    {
-        query.finish();
-        logEvent(Q_FUNC_INFO, "END-2", Debug);
+    if (!query.next() || !query.isValid())
         return false;
-    }
 
-    if (!query.isValid())
-    {
-        query.finish();
-        logEvent(Q_FUNC_INFO, "END-3", Debug);
-        return false;
-    }
-
-    //qDebug() << Q_FUNC_INFO << "  -  valid"  ;
-    _num = (query.value(0)).toInt();
+    const int num = query.value(0).toInt();
     query.finish();
-
-    return (_num>0);
+    return (num > 0);
 }
 
-bool DataBase::recreateTableLog()
+bool DataBase::isTheTableExisting(const QString &_tableName)
 {
-    logEvent(Q_FUNC_INFO, "Start", Devel);
-   //qDebug() << Q_FUNC_INFO << " - Start";
-    if (!createTableLog(false))         // Create modetemp
-    {
-   //qDebug() << Q_FUNC_INFO << ": CreateTableLog returned false" ;
-       logEvent(Q_FUNC_INFO, "END-1", Debug);
+    QSqlQuery query;
+    query.prepare(QStringLiteral(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'main' AND table_name = :table"));
+    query.bindValue(QStringLiteral(":table"), _tableName);
+    if (!query.exec() || !query.next())
         return false;
-    }
-   //qDebug() << Q_FUNC_INFO << " - 10";
-    QString queryString;
-   //qDebug() << Q_FUNC_INFO << " - 11";
-    queryString.clear();
-   //qDebug() << Q_FUNC_INFO << " - 12";
-    QStringList columns;
-   //qDebug() << Q_FUNC_INFO << " - 13";
-    columns.clear();
-   //qDebug() << Q_FUNC_INFO << " - 14";
-    columns << getColumnNamesFromTable("log");
-   //qDebug() << Q_FUNC_INFO << " - 15";
-    queryString =  columns.first();
-
-   //qDebug() << Q_FUNC_INFO << " - 20";
-    for (int i=1;i<columns.size()-1;i++)
-    {
-        if ( !(columns.at(i) == "time_on") && !(columns.at(i) == "time_off")  )
-        {
-            queryString = queryString + ", " + columns.at(i);
-        }
-    }
-    //qDebug() << Q_FUNC_INFO << " - 30";
-    queryString = "INSERT INTO logtemp (" + queryString + ", " + columns.last() + ") SELECT " + queryString + ", " + columns.last() + " FROM log";
-
-    if (!execQuery(Q_FUNC_INFO, queryString))
-    {
-        //qDebug() << Q_FUNC_INFO << ": ERROR - Data not moved" ;
-        logEvent(Q_FUNC_INFO, "END-4", Debug);
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " - 40";
-    if (!execQuery(Q_FUNC_INFO, "DROP table log"))
-    {
-        //qDebug() << Q_FUNC_INFO << ": ERROR - log table not dropped" ;
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " - 50";
-    if (!execQuery(Q_FUNC_INFO, "ALTER TABLE logtemp RENAME TO log"))
-    {
-        return false;
-    }
-    // logtemp was created without indexes (see createTableLog()); now that it is "log",
-    // give it the same ones a freshly created "log" table would have.
-    return createLogIndexes();
+    const bool exists = (query.value(0).toInt() > 0);
+    query.finish();
+    return exists;
 }
 
-bool DataBase::createTableLog(bool temp)
-{ //Creates a temporal table or the normal one.
+bool DataBase::createTableWithId(const QString &_table, const QString &_columns)
+{
+    // Every table with a numeric id gets its own sequence (seq_<table>): DuckDB has no AUTOINCREMENT.
+    // The table and the sequence are (re)created together.
+    if (!execQuery(Q_FUNC_INFO, QStringLiteral("DROP TABLE IF EXISTS %1").arg(_table)))
+        return false;
+    if (!execQuery(Q_FUNC_INFO, QStringLiteral("DROP SEQUENCE IF EXISTS seq_%1").arg(_table)))
+        return false;
+    if (!execQuery(Q_FUNC_INFO, QStringLiteral("CREATE SEQUENCE seq_%1 START 1").arg(_table)))
+        return false;
+    return execQuery(Q_FUNC_INFO, QStringLiteral(
+        "CREATE TABLE %1 (id INTEGER PRIMARY KEY DEFAULT nextval('seq_%1'), %2)").arg(_table, _columns));
+}
+
+
+bool DataBase::createTableLog()
+{ // The one and only QSO table of the logbook.
     logEvent(Q_FUNC_INFO, "Start", Devel);
-    //qDebug() << Q_FUNC_INFO << " - Start" ;
-    QString stringQuery = QString();
-    if (temp)
-    {
-        stringQuery = "CREATE TABLE log" ;
-        //qDebug() << Q_FUNC_INFO << ": log" ;
-    }
-    else
-    {
-        stringQuery = "CREATE TABLE logtemp" ;
-        //qDebug() << Q_FUNC_INFO << ": logtemp" ;
-    }
-             stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-             "qso_date DATETIME NOT NULL, " // 2020-01-01 10:12:01
-             "call VARCHAR(40) NOT NULL, "
-             "rst_sent VARCHAR, "
-             "rst_rcvd VARCHAR, "
-             "bandid INTEGER NOT NULL, "
-             "modeid INTEGER NOT NULL, "
-             "cqz INTEGER, "
-             "dxcc INTEGER, "
-             "address VARCHAR, "
-             "age REAL, "
-             "a_index REAL, "
-             "altitude REAL, "
-             "ant_az REAL, "
-             "ant_el REAL, "
-             "ant_path INTEGER, "
-             "arrl_sect VARCHAR(3), "
-             "award_submitted VARCHAR, "
-             "award_granted VARCHAR, "
-             "band_rx INTEGER, "
-             "checkcontest VARCHAR, "
-             "class VARCHAR, "
-             "clublog_qso_upload_date DATETIME, "
-             "clublog_qso_upload_status VARCHAR(1), "
-             "cnty VARCHAR, "
-             "comment VARCHAR, "
-             "cont VARCHAR(2), "
-             "contacted_op VARCHAR(40), "
-             "contest_id VARCHAR, "
-             "country VARCHAR, "
-             "credit_submitted VARCHAR, "
-             "credit_granted VARCHAR, "
-             "darc_dok VARCHAR,"
-             "distance REAL, "
-             "email VARCHAR, "
-             "eq_call VARCHAR, "
-             "eqsl_qslrdate DATETIME, "
-             "eqsl_qslsdate DATETIME, "
-             "eqsl_qsl_rcvd VARCHAR(1), "
-             "eqsl_qsl_sent VARCHAR(1), "
-             "fists INTEGER, "
-             "fists_cc INTEGER, "
-             "force_init INTEGER, "
-             "freq VARCHAR, "
-             "freq_rx VARCHAR, "
-             "gridsquare VARCHAR, "
-             "gridsquare_ext VARCHAR, "
-             "hamlogeu_qso_upload_date DATETIME, "
-             "hamlogeu_qso_upload_status VARCHAR(1), "
-             "hamqth_qso_upload_date DATETIME, "
-             "hamqth_qso_upload_status VARCHAR(1), "
-             "hrdlog_qso_upload_date DATETIME, "
-             "hrdlog_qso_upload_status VARCHAR(1), "
-             "iota VARCHAR(6), "
-             "iota_island_id INTEGER, "
-             "ituz INTEGER, "
-             "k_index INTEGER, "
-             "lat VARCHAR(11), "
-             "lon VARCHAR(11), "
-             "lotw_qslrdate DATETIME, "
-             "lotw_qslsdate DATETIME, "
-             "lotw_qsl_rcvd VARCHAR(1), "
-             "lotw_qsl_sent VARCHAR(1), "
-             "max_bursts INTEGER, "
-             "ms_shower VARCHAR, "
-             "my_altitude REAL, "
-             "my_antenna VARCHAR, "
-             "my_arrl_sect VARCHAR(3), "
-             "my_city VARCHAR, "
-             "my_cnty VARCHAR, "
-             "my_country INTEGER, "
-             "my_cq_zone INTEGER, "
-             "my_dxcc INTEGER, "
-             "my_fists INTEGER, "
-             "my_gridsquare VARCHAR, "
-             "my_gridsquare_ext VARCHAR, "
-             "my_iota VARCHAR(6), "
-             "my_iota_island_id INTEGER, "
-             "my_itu_zone INTEGER, "
-             "my_lat VARCHAR(11), "
-             "my_lon VARCHAR(11), "
-             "my_name VARCHAR, "
-             "my_pota_ref VARCHAR, "
-             "my_postal_code VARCHAR ,"
-             "my_rig VARCHAR, "
-             "my_sig VARCHAR, "
-             "my_sig_info VARCHAR, "
-             "my_sota_ref VARCHAR, "
-             "my_state VARCHAR, "
-             "my_street VARCHAR, "
-             "my_usaca_counties VARCHAR, "
-             "my_vucc_grids VARCHAR, "
-             "my_wwff_ref VARCHAR(11), "
-             "name VARCHAR, "
-             "notes VARCHAR, "
-             "nr_bursts INTEGER, "
-             "nr_pings INTEGER, "
-             "operator VARCHAR, "
-             "owner_callsign VARCHAR, "
-             "pfx VARCHAR, "
-             "pota_ref VARCHAR, "
-             "precedence VARCHAR, "
-             "prop_mode VARCHAR, "
-             "public_key VARCHAR, "
-             "qrzcom_qso_upload_date DATETIME, "
-             "qrzcom_qso_upload_status VARCHAR(1), "
-             "qslmsg VARCHAR, "
-             "qslrdate DATETIME, "
-             "qslsdate DATETIME, "
-             "qsl_rcvd VARCHAR(1), "
-             "qsl_sent VARCHAR(1), "
-             "qsl_rcvd_via VARCHAR(1), "
-             "qsl_sent_via VARCHAR(1), "
-             "qsl_via VARCHAR, "
-             "qso_complete VARCHAR(3), "  // ADIF value: Y, N, NIL or ?
-             "qso_random INTEGER, "
-             "qth VARCHAR, "
-             "region VARCHAR, "
-             "rig VARCHAR, "
-             "rx_pwr REAL, "
-             "sat_mode VARCHAR, "
-             "sat_name VARCHAR, "
-             "sfi INTEGER, "
-             "sig VARCHAR, "
-             "sig_info VARCHAR, "
-             "silent_key VARCHAR(1), "
-             "skcc VARCHAR, "
-             "sota_ref VARCHAR, "
-             "srx_string VARCHAR, "
-             "srx INTEGER, "
-             "stx_string VARCHAR, "
-             "stx INTEGER, "
-             "state VARCHAR, "
-             "station_callsign VARCHAR, "
-             "submode VARCHAR, "
-             "swl INTEGER, "
-             "ten_ten INTEGER, "
-             "tx_pwr REAL, "
-             "uksmg INTEGER, "
-             "usaca_counties VARCHAR, "
-             "ve_prov VARCHAR, "
-             "vucc_grids VARCHAR, "
-             "web VARCHAR, "
-             "wwff_ref VARCHAR(11), "
-             "qso_date_off DATETIME, " //2020-01-01
-             "marked VARCHAR(1), "
-             "lognumber INTEGER NOT NULL, "
 
-             // Keyed on submode (the specific submode worked, e.g. FT4), not modeid (the ADIF
-             // parent mode, e.g. MFSK): modeid is shared by every submode of the same ADIF
-             // family, so keying on it collapses genuinely different QSOs (see issue #1119).
-             "UNIQUE (call, qso_date, bandid, submode, lognumber), "
-             "FOREIGN KEY (qsl_rcvd_via) REFERENCES qsl_via_enumeration, "
-             "FOREIGN KEY (qsl_sent_via) REFERENCES qsl_via_enumeration, "
-             "FOREIGN KEY (qsl_rcvd) REFERENCES qsl_rec_status, "
-             //"FOREIGN KEY (qsl_sent) REFERENCES qsl_sent_status, "
-             "FOREIGN KEY (prop_mode) REFERENCES prop_mode_enumeration, "
-             "FOREIGN KEY (my_country) REFERENCES entity, "
-             "FOREIGN KEY (lotw_qsl_rcvd) REFERENCES qsl_rec_status, "
-             //"FOREIGN KEY (lotw_qsl_sent) REFERENCES qsl_sent_status, "
-             "FOREIGN KEY (eqsl_qsl_rcvd) REFERENCES qsl_rec_status, "
-             //"FOREIGN KEY (eqsl_qsl_sent) REFERENCES qsl_sent_status, "
-             "FOREIGN KEY (credit_submitted) REFERENCES award_enumeration, "
-             "FOREIGN KEY (credit_granted) REFERENCES award_enumeration, "
-             "FOREIGN KEY (country) REFERENCES entity, "
-             "FOREIGN KEY (ant_path) REFERENCES ant_path_enumeration, "
-             "FOREIGN KEY (arrl_sect) REFERENCES arrl_sect_enumeration, "
-             "FOREIGN KEY (my_arrl_sect) REFERENCES arrl_sect_enumeration, "
-             "FOREIGN KEY (band_rx) REFERENCES band (id), "
-             "FOREIGN KEY (modeid) REFERENCES mode (id), "
-             "FOREIGN KEY (submode) REFERENCES mode (id), "
-             "FOREIGN KEY (dxcc) REFERENCES entity (dxcc), "
-             "FOREIGN KEY (bandid) REFERENCES band (id))");
+    // Dates are real TIMESTAMPs and numbers are real numbers. The references to
+    // band, mode, entity ... are not declared as FOREIGN KEYs: DuckDB checks them
+    // too eagerly (an UPDATE of an indexed column of a referenced row fails), so
+    // the integrity is kept by the code (see ProfileManager and DataProxy_DuckDB).
+    // profile_id / variant_id: the station profile (and its variant) of the QSO.
+    const QString columns = QStringLiteral(
+        "qso_date TIMESTAMP NOT NULL, "
+        "call VARCHAR NOT NULL, "
+        "rst_sent VARCHAR, "
+        "rst_rcvd VARCHAR, "
+        "bandid INTEGER NOT NULL, "
+        "modeid INTEGER NOT NULL, "
+        "cqz INTEGER, "
+        "dxcc INTEGER, "
+        "address VARCHAR, "
+        "age DOUBLE, "
+        "a_index DOUBLE, "
+        "altitude DOUBLE, "
+        "ant_az DOUBLE, "
+        "ant_el DOUBLE, "
+        "ant_path VARCHAR, "
+        "arrl_sect VARCHAR, "
+        "award_submitted VARCHAR, "
+        "award_granted VARCHAR, "
+        "band_rx INTEGER, "
+        "checkcontest VARCHAR, "
+        "class VARCHAR, "
+        "clublog_qso_upload_date DATE, "
+        "clublog_qso_upload_status VARCHAR, "
+        "cnty VARCHAR, "
+        "comment VARCHAR, "
+        "cont VARCHAR, "
+        "contacted_op VARCHAR, "
+        "contest_id VARCHAR, "
+        "country VARCHAR, "
+        "credit_submitted VARCHAR, "
+        "credit_granted VARCHAR, "
+        "darc_dok VARCHAR, "
+        "distance DOUBLE, "
+        "email VARCHAR, "
+        "eq_call VARCHAR, "
+        "eqsl_qslrdate DATE, "
+        "eqsl_qslsdate DATE, "
+        "eqsl_qsl_rcvd VARCHAR, "
+        "eqsl_qsl_sent VARCHAR, "
+        "fists INTEGER, "
+        "fists_cc INTEGER, "
+        "force_init VARCHAR, "
+        "freq VARCHAR, "
+        "freq_rx VARCHAR, "
+        "gridsquare VARCHAR, "
+        "gridsquare_ext VARCHAR, "
+        "hamlogeu_qso_upload_date DATE, "
+        "hamlogeu_qso_upload_status VARCHAR, "
+        "hamqth_qso_upload_date DATE, "
+        "hamqth_qso_upload_status VARCHAR, "
+        "hrdlog_qso_upload_date DATE, "
+        "hrdlog_qso_upload_status VARCHAR, "
+        "iota VARCHAR, "
+        "iota_island_id INTEGER, "
+        "ituz INTEGER, "
+        "k_index INTEGER, "
+        "lat VARCHAR, "
+        "lon VARCHAR, "
+        "lotw_qslrdate DATE, "
+        "lotw_qslsdate DATE, "
+        "lotw_qsl_rcvd VARCHAR, "
+        "lotw_qsl_sent VARCHAR, "
+        "max_bursts INTEGER, "
+        "ms_shower VARCHAR, "
+        "my_altitude DOUBLE, "
+        "my_antenna VARCHAR, "
+        "my_arrl_sect VARCHAR, "
+        "my_city VARCHAR, "
+        "my_cnty VARCHAR, "
+        "my_country INTEGER, "
+        "my_cq_zone INTEGER, "
+        "my_dxcc INTEGER, "
+        "my_fists INTEGER, "
+        "my_gridsquare VARCHAR, "
+        "my_gridsquare_ext VARCHAR, "
+        "my_iota VARCHAR, "
+        "my_iota_island_id INTEGER, "
+        "my_itu_zone INTEGER, "
+        "my_lat VARCHAR, "
+        "my_lon VARCHAR, "
+        "my_name VARCHAR, "
+        "my_pota_ref VARCHAR, "
+        "my_postal_code VARCHAR, "
+        "my_rig VARCHAR, "
+        "my_sig VARCHAR, "
+        "my_sig_info VARCHAR, "
+        "my_sota_ref VARCHAR, "
+        "my_state VARCHAR, "
+        "my_street VARCHAR, "
+        "my_usaca_counties VARCHAR, "
+        "my_vucc_grids VARCHAR, "
+        "my_wwff_ref VARCHAR, "
+        "name VARCHAR, "
+        "notes VARCHAR, "
+        "nr_bursts INTEGER, "
+        "nr_pings INTEGER, "
+        "operator VARCHAR, "
+        "owner_callsign VARCHAR, "
+        "pfx VARCHAR, "
+        "pota_ref VARCHAR, "
+        "precedence VARCHAR, "
+        "prop_mode VARCHAR, "
+        "public_key VARCHAR, "
+        "qrzcom_qso_upload_date DATE, "
+        "qrzcom_qso_upload_status VARCHAR, "
+        "qslmsg VARCHAR, "
+        "qslrdate DATE, "
+        "qslsdate DATE, "
+        "qsl_rcvd VARCHAR, "
+        "qsl_sent VARCHAR, "
+        "qsl_rcvd_via VARCHAR, "
+        "qsl_sent_via VARCHAR, "
+        "qsl_via VARCHAR, "
+        "qso_complete VARCHAR, "
+        "qso_random VARCHAR, "
+        "qth VARCHAR, "
+        "region VARCHAR, "
+        "rig VARCHAR, "
+        "rx_pwr DOUBLE, "
+        "sat_mode VARCHAR, "
+        "sat_name VARCHAR, "
+        "sfi INTEGER, "
+        "sig VARCHAR, "
+        "sig_info VARCHAR, "
+        "silent_key VARCHAR, "
+        "skcc VARCHAR, "
+        "sota_ref VARCHAR, "
+        "srx_string VARCHAR, "
+        "srx INTEGER, "
+        "stx_string VARCHAR, "
+        "stx INTEGER, "
+        "state VARCHAR, "
+        "station_callsign VARCHAR, "
+        "submode INTEGER, "
+        "swl VARCHAR, "
+        "ten_ten INTEGER, "
+        "tx_pwr DOUBLE, "
+        "uksmg INTEGER, "
+        "usaca_counties VARCHAR, "
+        "ve_prov VARCHAR, "
+        "vucc_grids VARCHAR, "
+        "web VARCHAR, "
+        "wwff_ref VARCHAR, "
+        "qso_date_off TIMESTAMP, "
+        "marked VARCHAR, "
+        "lognumber INTEGER NOT NULL, "
+        "profile_id INTEGER, "
+        "variant_id INTEGER, "
+        // Keyed on submode (the specific submode worked, e.g. FT4), not modeid (the ADIF
+        // parent mode, e.g. MFSK): modeid is shared by every submode of the same ADIF
+        // family, so keying on it collapses genuinely different QSOs (see issue #1119).
+        "UNIQUE (call, qso_date, bandid, submode, lognumber)");
 
-    //qDebug() << Q_FUNC_INFO << ": " << stringQuery;
-
-    if (execQuery(Q_FUNC_INFO, stringQuery))
+    if (!createTableWithId(QStringLiteral("log"), columns))
     {
-        //qDebug() << Q_FUNC_INFO << ": Query OK";
-        // Only index the final "log" table, not the short-lived "logtemp" migration
-        // scratch table used by recreateTableLog(): indexes slow down its bulk INSERT
-        // for no benefit, and recreateTableLog() creates them itself after the rename
-        // (see createLogIndexes()), once "logtemp" has actually become "log".
-        if (temp && !createLogIndexes())
-        {
-            logEvent(Q_FUNC_INFO, "END-3", Debug);
-            return false;
-        }
         logEvent(Q_FUNC_INFO, "END-1", Debug);
-        return true;
-    }
-    else
-    {
-        //qDebug() << Q_FUNC_INFO << ": Query NOK";
-        logEvent(Q_FUNC_INFO, "END-2", Debug);
         return false;
     }
+    const bool ok = createLogIndexes();
+    logEvent(Q_FUNC_INFO, "END", Debug);
+    return ok;
 }
 
 bool DataBase::createLogIndexes()
@@ -681,191 +538,113 @@ bool DataBase::createLogIndexes()
 bool DataBase::createDataBase()
 {
     logEvent(Q_FUNC_INFO, "Start: " +  QString::number(constrid) , Debug);
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists log");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists band");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists mode");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists prefixesofentity");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists continent");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists entity");
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists softwarecontrol");
 
-    QString stringQuery = QString ("CREATE TABLE softwarecontrol ("
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                "dateupgrade VARCHAR(10) NOT NULL, "
-                "softversion REAL NOT NULL, "
-                "dbversion REAL NOT NULL)");
+    // One transaction: either the whole logbook structure exists or nothing does.
+    if (!db.transaction())
+        return false;
 
-    execQuery(Q_FUNC_INFO, stringQuery);
+    const bool ok =
+        createTableWithId(QStringLiteral("softwarecontrol"), QStringLiteral(
+                "dateupgrade VARCHAR NOT NULL, "
+                "softversion VARCHAR NOT NULL, "
+                "dbversion DOUBLE NOT NULL"))      &&
+        createTableBand()                           &&
+        populateTableBand()                         &&
+        createTableMode()                           &&
+        populateTableMode()                         &&
+        createTableSatellites()                     &&
+        populateTableSatellites()                   &&
+        createTableLog()                            &&
+        createTableEntity()                         &&
+        createTablePrimarySubdivisions()            &&
+        createAndPopulateARRLSectEnumeration()      &&
+        createTableQSL_Via_enumeration()            &&
+        populateTableQSL_Via_enumeration()          &&
+        createTablePropModes()                      &&
+        createTableLogs()                           &&
+        createAndPopulateContinents()               &&
+        createAndPopulateAnt_path_enumeration()     &&
+        createTableContest()                        &&
+        populateContestData()                       &&
+        createAndPopulateAwardEnumeration()         &&
+        populatePropagationModes()                  &&
+        createTableWithId(QStringLiteral("contestcategory"), QStringLiteral(
+                "shortname VARCHAR NOT NULL, name VARCHAR NOT NULL"))   &&
+        createTableWithId(QStringLiteral("prefixesofentity"), QStringLiteral(
+                "prefix VARCHAR NOT NULL, "
+                "dxcc INTEGER NOT NULL, "
+                "cqz INTEGER NOT NULL, "
+                "ituz INTEGER NOT NULL, "
+                "UNIQUE (prefix, dxcc)"))                               &&
+        ProfileManager().ensureSchema()             &&   // profiles, variants, clubs: part of the logbook
+        updateDBVersion(softVersion, QString::number(DBVersionf));
 
-    if  ( (!createTableBand(true))                      ||
-          (!populateTableBand(true))                    ||
-          (!createTableMode(true))                      ||
-          (!populateTableMode(true))                    ||
-          (!createTableSatellites(true))                ||
-          (!populateTableSatellites(true))              ||
-          (!createTableLog(true))                       ||
-          (!createTableEntity(true))                    ||
-          (!createTablePrimarySubdivisions(true))       ||
-          (!createAndPopulateARRLSectEnumeration())     ||
-          //(!createAndPopulateQSO_CompleteEnumeration()) ||
-          (!createTableQSL_Via_enumeration())           ||
-          (!populateTableQSL_Via_enumeration())         ||
-          (!createTablePropModes())                     ||
-          (!createTableLogs(true))                      ||
-          //(!createTableClubLogStatus())                 ||
-          //(!populateTableClubLogStatus())               ||
-          //(!createAndPopulateQSLSentRecStatus())        ||
-          (!createAndPopulateContinents())              ||
-          (!createAndPopulateAnt_path_enumeration())    ||
-          (!createTableContest())                       ||
-          (!populateContestData())                      ||
-          (!createAndPopulateAwardEnumeration())        ||
-          (!populatePropagationModes())
-        )
+    if (!ok)
     {
-        //qDebug() << Q_FUNC_INFO << " - Creation of at least one table failed!";
+        db.rollback();
+        logEvent(Q_FUNC_INFO, "END-1", Debug);
         return false;
     }
-
-
-
-
-    stringQuery = QString("CREATE TABLE contestcategory ("
-                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                 "shortname VARCHAR(20) NOT NULL, "
-                 "name VARCHAR(40) NOT NULL)");
-    execQuery(Q_FUNC_INFO, stringQuery);
-
-
-      stringQuery = QString("CREATE TABLE prefixesofentity ("
-                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                 "prefix VARCHAR(15) NOT NULL,"
-                 "dxcc INTEGER NOT NULL,"
-                 "cqz INTEGER NOT NULL,"
-                 "ituz INTEGER NOT NULL,"
-                 "UNIQUE (prefix, dxcc), "
-                 "FOREIGN KEY (dxcc) REFERENCES entity (dxcc) )");
-    execQuery(Q_FUNC_INFO, stringQuery);
-
-
-    if (updateDBVersion(softVersion, QString::number(DBVersionf)))
-    { // It was not possible to save the DB version
-        //qDebug() << Q_FUNC_INFO << ": Not possible to update the DB version";
-        logEvent(Q_FUNC_INFO, "END-17", Debug);
+    if (!db.commit())
+    {
+        logEvent(Q_FUNC_INFO, "END-2", Debug);
         return false;
     }
-
     logEvent(Q_FUNC_INFO, "END", Debug);
     return true;
 }
 
-
-bool DataBase::createTablePrimarySubdivisions(const bool NoTmp)
+bool DataBase::updateIfNeeded()
 {
-    // NoTmp = false => TMP data table to operate and be deleted afterwards
-    //qDebug() << Q_FUNC_INFO ;
-/*
-* prefnumber (id autoincrement)
-* subdivision main entity (arrlid)  : dxcc          : 281
-* subdivision main prefix           : prefix        : EA4
-* subdivision shortname             : shortname     : M
-* subdivision name                  : name          : Madrid
-* subdivision group                 : regionalgroup : Comunidad de Madrid
-* subdivisional id                  : regionalid    : -1 (oblast for Russia)
-* subdivision CQ (if different)     : cqz           : 14
-* subdivision ITU (if different)    : ituz          : 37
-* subdivision deleted               : deleted       : N
-* subdivision start_date            : start_date    : N/A
-* subdivision end_date              : end_date      : N/A
-*
-*/
-    QString stringQuery = QString();
-    QString table = QString();
-    if (NoTmp)
-    {
-        table = "primary_subdivisions" ;
-    }
-    else
-    {
-        table = "primary_subdivisionstemp" ;
-    }
+    // The KLogNG logbook is created complete (see createDataBase()); there are no
+    // older structures to convert. A newer logbook than this program knows is refused.
+    latestReaded = getDBVersion();
+    return (latestReaded <= DBVersionf);
+}
 
-    stringQuery = "CREATE TABLE "+ table;
-    stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "dxcc INTEGER NOT NULL, "       // arrlId (281)
-        "name VARCHAR NOT NULL, "       // Madrid
-        "shortname VARCHAR NOT NULL, "  // M
-        "prefix VARCHAR, "              // EA4
-        "cqz INTEGER NOT NULL, "        // 14
-        "ituz INTEGER NOT NULL, "       // 37
-        "regionalgroup VARCHAR, "       // Comunidad de Madrid
-        "regionalid INTEGER, "          // Oblast in Russia or any other Id
-        "start_date DATETIME, "
-        "end_date DATETIME, "
+
+bool DataBase::createTablePrimarySubdivisions()
+{
+    /*
+     * dxcc           ADIF DXCC entity code          : 281
+     * name           subdivision name               : Madrid
+     * shortname      subdivision short name         : M
+     * prefix         subdivision main prefix        : EA4
+     * cqz / ituz     CQ and ITU zones               : 14 / 37
+     * regionalgroup  subdivision group              : Comunidad de Madrid
+     * regionalid     Oblast in Russia or any other id
+     * start_date / end_date / deleted               : validity of the subdivision
+     */
+    return createTableWithId(QStringLiteral("primary_subdivisions"), QStringLiteral(
+        "dxcc INTEGER NOT NULL, "
+        "name VARCHAR NOT NULL, "
+        "shortname VARCHAR NOT NULL, "
+        "prefix VARCHAR, "
+        "cqz INTEGER NOT NULL, "
+        "ituz INTEGER NOT NULL, "
+        "regionalgroup VARCHAR, "
+        "regionalid INTEGER, "
+        "start_date VARCHAR, "
+        "end_date VARCHAR, "
         "deleted VARCHAR, "
-        "UNIQUE (dxcc, shortname, name, cqz, ituz), "
-        "FOREIGN KEY (cqz) REFERENCES entity (cqz), "
-        "FOREIGN KEY (ituz) REFERENCES entity (ituz), "
-        "FOREIGN KEY (dxcc) REFERENCES entity (dxcc) )");
-
-    QString delS = QString();
-    delS = "DROP TABLE IF exists " + table;
-    execQuery(Q_FUNC_INFO, delS);
-    //qDebug() << Q_FUNC_INFO << " Dropped table: " << table ;
-    return execQuery(Q_FUNC_INFO, stringQuery);
-
-    //qDebug() << Q_FUNC_INFO << " - END" ;
+        "UNIQUE (dxcc, shortname, name, cqz, ituz)"));
 }
 
 bool DataBase::populateTablePrimarySubdivisions()
 {
     if (!doesEntityTablehaveData())
         return false;
+    // One transaction for the thousands of rows: much faster and all-or-nothing.
+    if (!db.transaction())
+        return false;
     DB_ADIF_Primary_Subdvisions_data primarySubDivisions(Q_FUNC_INFO);
-    return primarySubDivisions.addData();
-}
-
-bool DataBase::recreateTablePrimarySubdivisions()
-{
-    //qDebug() << Q_FUNC_INFO ;
-    QSqlQuery query;
-
-    if (isTheTableExisting("primary_subdivisions"))
+    if (!primarySubDivisions.addData())
     {
-        if (execQuery(Q_FUNC_INFO, "DROP TABLE primary_subdivisions"))
-        {
-            if (createTablePrimarySubdivisions(true))
-            {
-                    //qDebug() << Q_FUNC_INFO << ": primary_subdivisions table created"  ;
-                return populateTablePrimarySubdivisions();
-            }
-            else
-            {
-                     //qDebug() << Q_FUNC_INFO << ": primary_subdivisions table NOT created"  ;
-            }
-        }
-        else
-        {
-               return false;//qDebug() << Q_FUNC_INFO << ": execQuery FAILED"  ;
-        }
+        db.rollback();
+        return false;
     }
-    else
-    {
-        if (createTablePrimarySubdivisions(true))
-        {
-                //qDebug() << Q_FUNC_INFO << ": primary_subdivisions table created"  ;
-            return populateTablePrimarySubdivisions();
-        }
-        else
-        {
-                 //qDebug() << Q_FUNC_INFO << ": primary_subdivisions table NOT created"  ;
-        }
-    }
-       //qDebug() << Q_FUNC_INFO << ": END FALSE"  ;
-    return false;
+    return db.commit();
 }
-
-
 
 bool DataBase::unMarkAllQSO()
 {
@@ -875,670 +654,30 @@ bool DataBase::unMarkAllQSO()
 }
 
 
-bool DataBase::updateIfNeeded()
+bool DataBase::createTableLogs()
 {
-    //qDebug() <<Q_FUNC_INFO << "  - Version: " << QString::number(dbVersion) ;
-
-    /**************************************************************************************
-     *
-     * This function should call to bool updateToXXX () being XXX dbVersion and
-     *
-     */
-
-
-    latestReaded = getDBVersion();
-    //qDebug() << Q_FUNC_INFO << QString("latestReaded: %1 / dBversion: %2").arg(latestReaded).arg(dbVersion);
-
-    if (latestReaded<0.0)
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << "  - LatestReaded: >= 1.0 we can continue" ;
-
-    if (latestReaded >= dbVersion)
-    { // DB is updated, no update is needed
-        //qDebug() << Q_FUNC_INFO << "  - DB updated (no need to update anything!) " ;
-        return true;
-    }
-    else
-    { // DB is outdated. We need to update!!
-        //qDebug() << Q_FUNC_INFO << "  - DB outdated... upgrade starts now! " ;
-        QMessageBox msgBox;
-        msgBox.setWindowTitle("KLog");
-        msgBox.setText( QObject::tr("KLog DB needs to be upgraded."));
-        msgBox.setInformativeText( QObject::tr("Do you want to upgrade it now?") + "\n"+ QObject::tr("If DB is not upgraded KLog may not work properly."));
-        msgBox.setStandardButtons(QMessageBox::Apply | QMessageBox::Discard);
-        msgBox.setDefaultButton(QMessageBox::Apply);
-        msgBox.setIcon(QMessageBox::Warning);
-        msgBox.raise();
-        //this->setWindowFlags(Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint);
-        msgBox.setWindowFlags(Qt::WindowStaysOnTopHint|Qt::Popup);
-
-        int ret = msgBox.exec();
-
-        switch (ret)
-        {
-            case QMessageBox::Apply:
-            // Save was clicked
-                backupB4Update();
-            break;
-            case QMessageBox::Discard:
-            // Discard was clicked
-            break;
-            default:
-            // should never be reached
-               //qDebug() << Q_FUNC_INFO << "  - FALSE - CHECK IF SEEN, shoud not be here! - END "  ;
-           //emit debugLog(Q_FUNC_INFO, "2", 7);
-                return false;
-            //break;
-        }
-    }
-    // If the DB needs to be updated... we update it! :-)
-     //qDebug() << Q_FUNC_INFO << " - END!" ;
-    return true;
+    return createTableWithId(QStringLiteral("logs"), QStringLiteral(
+        "logdate VARCHAR, "
+        "stationcall VARCHAR NOT NULL, "
+        "operators VARCHAR, "
+        "comment VARCHAR, "
+        "logtype VARCHAR, "
+        "logtypen INTEGER"));
 }
-
-void DataBase::backupB4Update()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start" ;
-    QMessageBox msgBox;
-    msgBox.setWindowTitle("KLog backup");
-    msgBox.setText( QObject::tr("Upgrading software may potentially cause problems. Backing up your DB, before upgrading, is always a good idea."));
-    msgBox.setInformativeText( QObject::tr("Do you want to backup your DB now?") );
-    msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    msgBox.setDefaultButton(QMessageBox::Yes);
-    msgBox.setIcon(QMessageBox::Warning);
-    msgBox.raise();
-    //this->setWindowFlags(Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint);
-    msgBox.setWindowFlags(Qt::WindowStaysOnTopHint|Qt::Popup);
-
-    int ret = msgBox.exec();
-
-    switch (ret)
-    {
-        case QMessageBox::Yes:
-        // Save was clicked
-            logBackup();
-        break;
-        case QMessageBox::No:
-        // NO backup was selected
-            updateToLatest();
-        break;
-    }
-    //qDebug() << Q_FUNC_INFO << " - END" ;
-}
-
-void DataBase::logBackup()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start" ;
-
-    QFile DBFile(util->getKLogDBFile());
-    QString newFile = util->getKLogDBBackupFile();
-    bool copied = DBFile.copy(newFile);
-    //qDebug() << Q_FUNC_INFO << " copy: " << newFile ;
-    QMessageBox msgBox;
-    msgBox.setWindowTitle("KLog DB backup");
-    msgBox.setWindowFlags(Qt::WindowStaysOnTopHint|Qt::Popup);
-    msgBox.setStandardButtons(QMessageBox::Ok);
-    msgBox.setDefaultButton(QMessageBox::Ok);
-
-    if (copied)
-    {
-        //qDebug() << Q_FUNC_INFO << " - DB backup was OK"  ;
-        msgBox.setText( QObject::tr("The backup finished successfully."));
-        msgBox.setInformativeText( QObject::tr("You can find the backup in this file: %1").arg(newFile) );
-        msgBox.setIcon(QMessageBox::Information);
-        msgBox.raise();
-        msgBox.exec();
-        updateToLatest();
-    }
-    else
-    {
-        //qDebug() << Q_FUNC_INFO << " - DB backup was NOK"  ;
-        msgBox.setText( QObject::tr("The backup was not properly done."));
-        msgBox.setInformativeText( QObject::tr("You will be sent back to the starting point."));
-        msgBox.setIcon(QMessageBox::Warning);
-        msgBox.raise();
-        msgBox.exec();
-        updateIfNeeded();
-    }
-
-    //qDebug() << Q_FUNC_INFO << " - END" ;
-}
-
-bool DataBase::updateToLatest()
-{
-/*
- * With the DB updates, the function that is called from here should be also updated.
- * The updateXXX are recursive calls that calls the previous one.
- * Update float DBVersionf = 0.031f; in database.h to the latest version!
- * To rebuild the Mode table and add new modes
- */
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    if (requiresManualUpgrade())
-    {
-        //qDebug() << Q_FUNC_INFO << " requires" ;
-        exit(1);
-        //return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " - Let's update!";
-    return updateTo031();
-}
-
-
-bool DataBase::requiresManualUpgrade()
-{
-    // If DB version <= 0.006, DB can't be upgraded automatically.
-    // Recomendation is to export to ADIF in an olf KLog version (before KLog 1.1);
-    // Install new KLog version
-    // import ADIF file
-
-    //qDebug() << Q_FUNC_INFO << " - Start - ver: " << getDBVersion() << " / " << DBVersionf ;
-    if (getDBVersion() >= 0.007f)
-    {
-        //qDebug() << Q_FUNC_INFO << "  - END - false" ;
-        return false;
-    }
-    else
-    {
-        //qDebug() << Q_FUNC_INFO << "  -  true" ;
-        QMessageBox msgBox;
-        msgBox.setIcon(QMessageBox::Critical);
-        msgBox.setWindowTitle(QObject::tr("KLog - DB can't be updated automatically"));
-        QString aux = QObject::tr("You are upgrading from a too old KLog version and this upgrade can't be upgraded automatically from that version.");
-        QString aux2 = QObject::tr("The process to upgrade is:\n- Using an old KLog version export your log to ADIF.\n- Remove your logbook.dat file from your KLog folder.\n- Install the new KLog version.\n- Import your ADIF file.\n\nKLog will finish when you click on OK.");
-
-        msgBox.setText(aux);
-        msgBox.setDetailedText(aux2);
-        msgBox.setStandardButtons(QMessageBox::Ok);
-        msgBox.setDefaultButton(QMessageBox::Ok);
-        msgBox.exec();
-    }
-    return true;
-}
-
-bool DataBase::updateTo003()
-{// Updates the DB to 0.0.3
- /*
-  * This function should be used as a template to create the all the update functions implementing the needed changes
-  * in the dB to update from one version to the following one.
-  *
-  * // dbVersion shows the DB version that is being deployed
-  * // latestReaded shows the DB version that is currently deployed.
-  *i.e.:
-  *  QString stringQuery = QString ("ALTER TABLE award_enumeration ADD COLUMN dxcc INTEGER;");
-  *
-  */
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << QString::number(latestReaded) ;
-    bool IAmIn003 = false;
-    bool IAmIn002 = false;
-    bool ErrorUpdating = false;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.003f)
-    {
-        //IAmIn003 = true;
-        return true;
-    }
-    else
-    {
-        IAmIn003 = false;
-    }
-
-    while (!IAmIn003 && !ErrorUpdating)
-    {
-        while (!IAmIn002 && !ErrorUpdating)
-        {
-            //IAmIn002 = updateTo002();
-            IAmIn002 = true;
-        }
-        if (ErrorUpdating)
-        {
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-        //DO ALL THE TASKS TO BE IN 0.003 from 0.002 HERE and set ErrorUpdating if it is not possible.
-        IAmIn003 = true;
-    }
-    return IAmIn003;
-}
-
-bool DataBase::updateTo004()
-{// Updates the DB to 0.0.41
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << QString::number(latestReaded) ;
-    bool IAmIn004 = false;
-    bool IAmIn003 = false;
-
-    QString stringQuery = QString();
-    QSqlQuery query;
-
-    bool sqlOk = false;
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.004f)
-    {
-            //qDebug() <<  Q_FUNC_INFO << " -- I am in 004" ;
-        return true;
-    }
-    else
-    {
-            //qDebug() <<  Q_FUNC_INFO << " -- I am not in 004" ;
-        IAmIn004 = false;
-    }
-
-    while (!IAmIn004)
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- And I am not in 004 nor ErrorUpdating" ;
-        while (!IAmIn003)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- And I am not in 003" ;
-            //IAmIn002 = updateTo002();
-            IAmIn003 = true;
-        }
-           //qDebug() <<  Q_FUNC_INFO << " -- And I am in 003" ;
-        sqlOk = updateDBVersion(softVersion, "0.004");
-           //qDebug() <<  Q_FUNC_INFO << " -- Update Version" ;
-        if (sqlOk)
-        { // Version updated
-               //qDebug() <<  Q_FUNC_INFO << " -- Update OK" ;
-            sqlOk = execQuery(Q_FUNC_INFO, "DROP TABLE award_enumeration");
-        }
-        else
-        { // Version not updated
-               //qDebug() <<  Q_FUNC_INFO << " -- Update NOK" ;
-        }
-        //DO ALL THE TASKS TO BE IN 0.004 from 0.003 HERE and set ErrorUpdating if it is not possible.
-           //qDebug() <<  Q_FUNC_INFO << " -- IAmIn004 = true" ;
-        IAmIn004 = true;
-    }
-
-    if (IAmIn004)
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- Return... TRUE" ;
-    }
-    else
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- Return... FALSE" ;
-    }
-       //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-    return IAmIn004;
-}
-
-
-bool DataBase::updateTo005()
-{// Updates the DB to 0.0.5
-       //qDebug() << Q_FUNC_INFO << " - Start: " << getDBVersion() ;
-       bool IAmIn005 = false;
-       bool IAmIn004 = false;
-       bool ErrorUpdating = false;
-       QString stringQuery = QString();
-       QSqlQuery query;
-       QMessageBox msgBox;
-       msgBox.setWindowTitle(QObject::tr("KLog - DB update"));
-       msgBox.setIcon(QMessageBox::Information);
-       //int errorCode;
-
-       bool sqlOk = false;
-       latestReaded = getDBVersion();
-
-       if (latestReaded >= 0.005f)
-       {
-          //qDebug() << Q_FUNC_INFO << "  - Already in 005" ;
-           return true;
-       }
-       else
-       {
-                //qDebug() << Q_FUNC_INFO << "  - - 005 update false" ;
-           IAmIn005 = false;
-       }
-
-
-       while (!IAmIn005 && !ErrorUpdating)
-       {
-           //qDebug() << Q_FUNC_INFO << "  -  - I am not in 005" ;
-           while (!IAmIn004 && !ErrorUpdating)
-           {
-                    //qDebug() << Q_FUNC_INFO << "  -  - I am not in 004" ;
-               IAmIn004 = updateTo004();
-           }
-              //qDebug() << Q_FUNC_INFO << "  -  - I am in 004" ;
-           if (ErrorUpdating)
-           {
-                  //qDebug() << Q_FUNC_INFO << "  -  - 005 update false2" ;
-              // emit debugLog(Q_FUNC_INFO, "1", 7);
-               return false;
-           }
-           sqlOk = updateDBVersion(softVersion, "0.005");
-
-           if (sqlOk)
-           { // Version updated
-               if (recreateContestData())
-               {
-                        //qDebug() << Q_FUNC_INFO << "  -  - recreateContestData OK" ;
-
-                   sqlOk = execQuery(Q_FUNC_INFO, "DROP table logs");
-
-                   sqlOk = createTableLogs(true);
-                    if (!sqlOk)
-                    {
-                        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-                            //qDebug() << Q_FUNC_INFO << "  -  - logs table do not created" ;
-                    }
-
-
-                   if (howManyQSOsInLog(0)>0)
-                   { // If the user has QSOs that were added with previous versions...
-                     // We need to create a new log and rename all QSOs to that QSO.
-                     //stringQuery = QString("UPDATE log SET lognumber='1' WHERE lognumber='0'");
-
-
-                       msgBox.setText(QObject::tr("KLog has detected a previous log in the DB. All data will be migrated to a newly created DX type log for you."));
-                       msgBox.exec();
-
-                        if (!execQuery(Q_FUNC_INFO, "UPDATE log SET lognumber='1' WHERE lognumber='0'"))
-                        {
-                          queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-                            //showError(QObject::tr("QSOs not updated to main log"));
-                                 //qDebug() << Q_FUNC_INFO << "  -  - QSOs not updated to main log" ;
-                        }
-
-                        QString dateString = (QDate::currentDate()).toString("yyyy-MM-dd");
-                        QString callToUse = QString();
-                        bool ok;
-                        // qString text;
-
-                        //text = QInputDialog::getText(this, QObject::tr("Station Callsign"), QObject::tr("Enter the Station Callsign you want to use in the imported log:"), QLineEdit::Normal, QObject::tr("N0CALL"), &ok);
-                        QString text = (QInputDialog::getText(nullptr, QObject::tr("KLog: Enter Station callsign"),
-                                                                  QObject::tr("Enter the station callsign used in this log"), QLineEdit::Normal,
-                                                              QObject::tr("Station Callsign"), &ok)).toUpper();
-                        text = text.toUpper();
-                            if (ok && !text.isEmpty())
-                            {
-                                callToUse = text;
-                            }
-                            else
-                            {
-                                callToUse = "N0CALL";
-                            }
-
-                        stringQuery = QString("INSERT INTO logs (logdate, stationcall, logtype, logtypen) values('%1','%2','DX', '1')").arg(dateString, callToUse);
-                        sqlOk = execQuery(Q_FUNC_INFO, stringQuery);
-
-
-                        if (!sqlOk)
-                        {
-                            queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-                            //showError(QObject::tr("New Log not created"));
-                                 //qDebug() << Q_FUNC_INFO << "  -  - New Log not created" ;
-                                 //qDebug() << Q_FUNC_INFO << "  -  Log deleted FAILED" ;
-                        }
-                   }
-                   IAmIn005 = true;
-               }
-               else
-               {
-                        //qDebug() << Q_FUNC_INFO << "  -  - recreateContestData FAILED" ;
-                   ErrorUpdating = true;
-               }
-           }
-           else
-           { // Version not updated
-                    //qDebug() << Q_FUNC_INFO << "  -  - 005 update false6" ;
-                ErrorUpdating = true;
-           }
-       }
-            //qDebug() << Q_FUNC_INFO << "  -  - 005 updated 3" ;
-
-       //TODO: Delete the table and recreate it
-       if (IAmIn005)
-       {
-            msgBox.setText(QObject::tr("All the data was migrated correctly. You should now go to Setup->Preferences->Logs to check that everything is okay."));
-            msgBox.exec();
-       }
-       else
-        {
-          // emit debugLog(Q_FUNC_INFO, "2", 7);
-        }
-             //qDebug() << Q_FUNC_INFO << "  -  - I am in 005 already!! " ;
-          //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-       return IAmIn005;
-}
-
-bool DataBase::recreateSatelliteData()
-{
-    //qDebug() << Q_FUNC_INFO << "  - Start ";
-    QSqlQuery query;
-
-    if (isTheTableExisting("satellites"))
-    {
-        if (execQuery(Q_FUNC_INFO, "DROP TABLE satellites"))
-        {
-            if (createTableSatellites(true))
-            {
-                    //qDebug() << Q_FUNC_INFO << ": SAT table created"  ;
-                return populateTableSatellites(true);
-            }
-            else
-            {
-                     //qDebug() << Q_FUNC_INFO << ": SAT table NOT created"  ;
-            }
-        }
-        else
-        {
-               //qDebug() << Q_FUNC_INFO << ": execQuery FAILED"  ;
-        }
-    }
-    else
-    {
-        if (createTableSatellites(true))
-        {
-                //qDebug() << Q_FUNC_INFO << ": SAT table created"  ;
-            return populateTableSatellites(true);
-        }
-        else
-        {
-                 //qDebug() << Q_FUNC_INFO << ": SAT table NOT created"  ;
-        }
-    }
-       //qDebug() << Q_FUNC_INFO << ": END FALSE"  ;
-    return false;
-}
-
-bool DataBase::recreateContestData()
-{
-    //qDebug() << Q_FUNC_INFO << "  - Start";
-    if (isTheTableExisting("contest"))
-    {
-        QSqlQuery query;
-        bool sqlOk = false;
-        sqlOk = execQuery(Q_FUNC_INFO, "DROP TABLE contest");
-        if (sqlOk)
-        {
-            if (createTableContest())
-            {
-                return populateContestData();
-            }
-        }
-    }
-    else
-    {
-        if (createTableContest())
-        {
-            return populateContestData();
-        }
-    }
-    return false;
-}
-
-bool DataBase::recreateSupportedContest()
-{
-       //qDebug() << Q_FUNC_INFO << "  - Start";
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists supportedcontests");
-
-    if (isTheTableExisting("supportedcontests"))
-    {
-        QSqlQuery query;
-        bool sqlOk = false;
-        sqlOk = execQuery(Q_FUNC_INFO, "DROP TABLE supportedcontests");
-        if (sqlOk)
-        {
-                //qDebug() << Q_FUNC_INFO << "  - SQLOK"  ;
-            if (createTableSupportedContest())
-            {
-                    //qDebug() << Q_FUNC_INFO << "  - - createTable OK"  ;
-                return populateTableSupportedContest();
-            }
-            else
-            {
-                    //qDebug() << Q_FUNC_INFO << "  - createTableSupportContest FALSE"  ;
-                return false;
-            }
-        }
-        else
-        {
-            queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        }
-    }
-    else
-    {
-        if (createTableSupportedContest())
-        {
-                //qDebug() << Q_FUNC_INFO << "  - - createTable OK"  ;
-            return populateTableSupportedContest();
-        }
-        else
-        {
-                //qDebug() << Q_FUNC_INFO << "  - createTableSupportContest FALSE"  ;
-            return false;
-        }
-    }
-        //qDebug() << Q_FUNC_INFO << "  - - FALSE end"  ;
-    return false;
-}
-
-
-bool DataBase::recreatePropModes()
-{
-    //qDebug() << Q_FUNC_INFO << "  - Start";
-    if (isTheTableExisting("prop_mode_enumeration"))
-    {
-        bool sqlOk = false;
-        sqlOk = execQuery(Q_FUNC_INFO, "DROP TABLE prop_mode_enumeration");
-
-        if (sqlOk)
-        {
-               //qDebug() << Q_FUNC_INFO << "  - SQLOK"  ;
-            if (createTablePropModes())
-            {
-                   //qDebug() << Q_FUNC_INFO << "  - - createTable OK"  ;
-                if (populatePropagationModes())
-                {
-                       //qDebug() << Q_FUNC_INFO << "  - - populatePropModes OK"  ;
-                    return true;
-                }
-                else
-                {
-                       //qDebug() << Q_FUNC_INFO << "  - - populatePropModes NOK"  ;
-                    return false;
-                }
-            }
-            else
-
-
-            {
-                     //qDebug() << Q_FUNC_INFO << "  - createTableSupportContest FALSE-1"  ;
-                  return false;
-            }
-        }
-        else
-        {
-            // queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-                 //qDebug() << Q_FUNC_INFO << "  - - prop_mode_enumeration table has not been dropped"  ;
-                 //qDebug() << Q_FUNC_INFO << "  - : Table creation FAILED" ;
-        }
-    }
-    else
-    {
-          //qDebug() << Q_FUNC_INFO << "  - Table does NOT Exist"  ;
-        if (createTablePropModes())
-        {
-               //qDebug() << Q_FUNC_INFO << "  - - createTable OK"  ;
-            if (populatePropagationModes())
-            {
-                   //qDebug() << Q_FUNC_INFO << "  - - populatePropModes OK"  ;
-                return true;
-            }
-            else
-            {
-                   //qDebug() << Q_FUNC_INFO << "  - - populatePropModes NOK"  ;
-                return false;
-            }
-        }
-        else
-        {
-                 //qDebug() << Q_FUNC_INFO << "  - createTableSupportContest FALSE-2"  ;
-        }
-    }
-
-        //qDebug() << Q_FUNC_INFO << "  - - FALSE end"  ;
-    return false;
-}
-
-
-bool DataBase::createTableLogs(const bool real)
-{ // NoTmp = false => TMP data table to operate and be deleted afterwards
-    //Creating the Sats DB to be able to include satellites to the LOTW
-
-    //qDebug() << Q_FUNC_INFO << " - Start: " << QString::number(real);
-
-    QString stringQuery = QString();
-    // qSqlQuery query;
-    if (real)
-    {
-        //qDebug() << Q_FUNC_INFO << " - logs" ;
-        stringQuery = "CREATE TABLE logs" ;
-    }
-    else
-    {
-        //qDebug() << Q_FUNC_INFO << "  - logstemp" ;
-        stringQuery = "CREATE TABLE logstemp" ;
-    }
-
-        stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                                            "logdate VARCHAR(10), "
-                                            "stationcall VARCHAR(15) NOT NULL, "
-                                            "operators VARCHAR, "
-                                            "comment VARCHAR, "
-                                            "logtype VARCHAR, "
-                                            "logtypen INTEGER, "
-                                            "FOREIGN KEY (logtypen) REFERENCES supportedcontests(id),"
-                                            "FOREIGN KEY (logtype) REFERENCES supportedcontests(name))");
-
-
-
-        //qDebug() << Q_FUNC_INFO << "  - END" ;
-
-        return execQuery(Q_FUNC_INFO, stringQuery);
-}
-
 
 bool DataBase::createTablePropModes()
 {
-     //qDebug() << Q_FUNC_INFO << "  - Start";
-
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists prop_mode_enumeration");
-    return execQuery(Q_FUNC_INFO, "CREATE TABLE prop_mode_enumeration (id INTEGER PRIMARY KEY AUTOINCREMENT, shortname VARCHAR(8), name VARCHAR(55) )");
+    return createTableWithId(QStringLiteral("prop_mode_enumeration"), QStringLiteral(
+        "shortname VARCHAR, name VARCHAR"));
 }
 
 bool DataBase::createTableSupportedContest()
 {
-         //qDebug() << Q_FUNC_INFO << "  - Start";
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists supportedcontests");
-
-    QString st = QString("CREATE TABLE supportedcontests ("
-                         "id INTEGER PRIMARY KEY, "
-                         "longname VARCHAR,"
-                         "name VARCHAR)");
-    return execQuery(Q_FUNC_INFO, st);
+    execQuery(Q_FUNC_INFO, "DROP TABLE IF EXISTS supportedcontests");
+    return execQuery(Q_FUNC_INFO, "CREATE TABLE supportedcontests ("
+                                  "id INTEGER PRIMARY KEY, "
+                                  "longname VARCHAR, "
+                                  "name VARCHAR)");
 }
 
 bool DataBase::createTableContest()
@@ -1548,50 +687,22 @@ bool DataBase::createTableContest()
 
     createTableSupportedContest();
 
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists contest");
+    createTableWithId(QStringLiteral("contest"), QStringLiteral(
+               "contest INTEGER NOT NULL, "
+               "catoperator INTEGER NOT NULL, "
+               "catassisted INTEGER NOT NULL, "
+               "catpower INTEGER NOT NULL, "
+               "catband INTEGER NOT NULL, "
+               "catoverlay INTEGER NOT NULL, "
+               "catmode INTEGER NOT NULL"));
 
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contest ("
-               "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-               "contest INTEGER NOT NULL,"
-               "catoperator INTEGER NOT NULL,"
-               "catassisted INTEGER NOT NULL,"
-               "catpower INTEGER NOT NULL,"
-               "catband INTEGER NOT NULL,"
-               "catoverlay INTEGER NOT NULL,"
-               "catmode INTEGER NOT NULL,"
-               "FOREIGN KEY (contest) REFERENCES supportedcontests(id), "
-               "FOREIGN KEY (catoperator) REFERENCES contestcatoperator(id), "
-               "FOREIGN KEY (catassisted) REFERENCES contestcatassisted(id), "
-               "FOREIGN KEY (catpower) REFERENCES contestcatpower(id), "
-               "FOREIGN KEY (catband) REFERENCES contestcatband(id), "
-               "FOREIGN KEY (catoverlay) REFERENCES contestcatoverlay(id), "
-               "FOREIGN KEY (catmode) REFERENCES contestcatmode(id))");
-
-
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatoperator ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatassisted ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatpower ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatband ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatoverlay ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
-
-    execQuery(Q_FUNC_INFO, "CREATE TABLE contestcatmode ("
-                   "id INTEGER PRIMARY KEY, "
-                   "name VARCHAR)");
+    const QStringList catTables = { "contestcatoperator", "contestcatassisted", "contestcatpower",
+                                    "contestcatband", "contestcatoverlay", "contestcatmode" };
+    for (const QString &t : catTables)
+    {
+        execQuery(Q_FUNC_INFO, QStringLiteral("DROP TABLE IF EXISTS %1").arg(t));
+        execQuery(Q_FUNC_INFO, QStringLiteral("CREATE TABLE %1 (id INTEGER PRIMARY KEY, name VARCHAR)").arg(t));
+    }
 
     populateTableSupportedContest();
 
@@ -1637,12 +748,8 @@ bool DataBase::populateTableSupportedContest()
 
 bool DataBase::createTableQSL_Via_enumeration()
 {
-    execQuery(Q_FUNC_INFO, "DROP TABLE IF exists qsl_via_enumeration");
-    QString st = QString("CREATE TABLE qsl_via_enumeration ("
-                         "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                         "shortname VARCHAR(1) NOT NULL, "
-                         "name VARCHAR(15) NOT NULL)");
-     return execQuery(Q_FUNC_INFO, st);
+    return createTableWithId(QStringLiteral("qsl_via_enumeration"), QStringLiteral(
+        "shortname VARCHAR NOT NULL, name VARCHAR NOT NULL"));
 }
 
 bool DataBase::populateTableQSL_Via_enumeration()
@@ -1655,52 +762,21 @@ bool DataBase::populateTableQSL_Via_enumeration()
 }
 
 
-bool DataBase::createTableMode(const bool NoTmp)
-{ // NoTmp = false => TMP data table to operate and be deleted afterwards
-    //qDebug() << Q_FUNC_INFO << "  - Start";
-    QString stringQuery = QString();
-    QSqlQuery query;
-    if (NoTmp)
-    {
-        stringQuery = "CREATE TABLE mode" ;
-    }
-    else
-    {
-        stringQuery = "CREATE TABLE modetemp" ;
-    }
-
-        stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                                            "cabrillo VARCHAR(2) NOT NULL, "
-                                             "name VARCHAR(40) NOT NULL, "
-                                             "submode VARCHAR(40) NOT NULL, "
-                                             "deprecated VARCHAR(1) NOT NULL,"
-                                            "UNIQUE (name, submode))"
-                                            );
-
-        //qDebug() << Q_FUNC_INFO << "  - END";
-
-        return execQuery(Q_FUNC_INFO, stringQuery);
+bool DataBase::createTableMode()
+{
+    return createTableWithId(QStringLiteral("mode"), QStringLiteral(
+        "cabrillo VARCHAR NOT NULL, "
+        "name VARCHAR NOT NULL, "
+        "submode VARCHAR NOT NULL, "
+        "deprecated VARCHAR NOT NULL, "
+        "UNIQUE (name, submode)"));
 }
 
-
-bool DataBase::populateTableWithModes(const QStringList& submodes, const QString& mode, const QString& cabrillo, bool NoTmp)
+bool DataBase::populateTableWithModes(const QStringList& submodes, const QString& mode, const QString& cabrillo)
 {
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    //qDebug() << Q_FUNC_INFO << " - Mode:     " << mode;
-    //qDebug() << Q_FUNC_INFO << " - Cabrillo: " << cabrillo;
-    //qDebug() << Q_FUNC_INFO << " - NoTmp:    " << util->boolToQString(NoTmp);
-    //qDebug() << Q_FUNC_INFO << " - Submodes: " << submodes.count();
-    //util->printQString(submodes);
-
-
-    QString table = NoTmp ? "mode" : "modetemp";
-    //qDebug() << Q_FUNC_INFO << " - Table: " << table;
-
-    // 1. Preparar la lista de submodos garantizando que el modo principal esté incluido
     QStringList uniqueSubmodes;
     if (submodes.isEmpty()) {
-        //qDebug() << Q_FUNC_INFO << " - submodes EMPTY";
-        uniqueSubmodes << mode; // Si no hay submodos, el modo actúa como su propio submodo
+        uniqueSubmodes << mode; // No submodes: the mode is its own submode
     } else {
         uniqueSubmodes = submodes;
         if (!uniqueSubmodes.contains(mode)) {
@@ -1709,17 +785,10 @@ bool DataBase::populateTableWithModes(const QStringList& submodes, const QString
         uniqueSubmodes.removeDuplicates();
     }
 
-    // 2. Usar una transacción para mayor velocidad y seguridad
-    db.transaction();
-
     QSqlQuery query(db);
-    // Usamos bindValue para evitar inyecciones SQL y problemas con comillas simples automáticamente
-    query.prepare(QString("INSERT INTO %1 (submode, name, cabrillo, deprecated) VALUES (:submode, :name, :cabrillo, '0')").arg(table));
+    query.prepare(QStringLiteral("INSERT INTO mode (submode, name, cabrillo, deprecated) VALUES (:submode, :name, :cabrillo, '0')"));
 
-    //for (const auto& indexEntityStatus : dxccStatusList)
-    //for (const auto& indexEntityStatus : std::as_const(uniqueSubmodes))
     for (const QString& sm : std::as_const(uniqueSubmodes)) {
-        // Si el submodo resultante es un string vacío (por error en la lista), usamos el modo
         QString finalSubmode = sm.trimmed().isEmpty() ? mode : sm;
 
         query.bindValue(":submode", finalSubmode);
@@ -1728,99 +797,55 @@ bool DataBase::populateTableWithModes(const QStringList& submodes, const QString
 
         if (!query.exec()) {
             queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-            db.rollback();
-            //qDebug() << Q_FUNC_INFO << " - END FALSE";
             return false;
         }
     }
-    //qDebug() << Q_FUNC_INFO << " - END";
-    return db.commit();
+    return true;
 }
 
-bool DataBase::populateTableMode(const bool NoTmp)
+bool DataBase::populateTableMode()
 {
     logEvent(Q_FUNC_INFO, "Start", Devel);
     Adif adif(Q_FUNC_INFO);
     bool ok = true;
     for (const AdifMode &m : adif.getModeList())
-        if (!populateTableWithModes(m.submodes, m.mode, m.cabrillo, NoTmp))
+        if (!populateTableWithModes(m.submodes, m.mode, m.cabrillo))
             ok = false;
     return ok;
 }
 
-
-bool DataBase::createTableSatellites(const bool NoTmp)
-{ // NoTmp = false => TMP data table to operate and be deleted afterwards
-    //Creating the Sats DB to be able to include satellites to the LOTW
-
-    //qDebug() << Q_FUNC_INFO << " - Start" ;
-
-    // The satmode column has the following format: {Up/down-mode;Up/down-mode}
-    // this way we can implement several freqs/modes per sat
-    // Initially I will implement Up/Down only but KLog should be prepared to work with "-mode" also
-    // being mode "SSB, CW, ... and other ADIF modes
-
-    QString stringQuery = QString();
-
-
-    QString table = QString();
-    if (NoTmp)
-    {
-        table = "satellites" ;
-    }
-    else
-    {
-        table = "satellitestemp" ;
-    }
-    stringQuery = "CREATE TABLE "+ table;
-
-    stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                                            "satarrlid VARCHAR, "
-                                            "satname VARCHAR, "
-                                            "uplink VARCHAR,"
-                                            "downlink VARCHAR,"
-                                            "satmode VARCHAR, "
-                                            "UNIQUE (satarrlid) )");
-/*
- *
- *  uplink/downlink format is the following:
- *      Single frecuency: 145.950
- *      Segment: 145.950-145.975
- *      Several freqs: 145.950,435.950
- *      Several segments: 145.950-145.975,435.950-435.975
- *
- *  satmode format:
- *      Single mode: FM
- *      Modes complex Up/Downlink: USB/LSB
- *      Several modes (one per uplink/downlink pair): FM,SSB
- *      Several complex modes (one per uplink/downlink pair): USB/LSB,LSB/USB,FM
- *
- */
-    QString delS = QString();
-    delS = "DROP TABLE IF exists " + table;
-    //qDebug() << Q_FUNC_INFO << " - Dropped table: " << table;
-    execQuery(Q_FUNC_INFO, delS);
-
-    return execQuery(Q_FUNC_INFO, stringQuery);
+bool DataBase::createTableSatellites()
+{
+    /*
+     *  uplink/downlink format is the following:
+     *      Single frecuency: 145.950
+     *      Segment: 145.950-145.975
+     *      Several freqs: 145.950,435.950
+     *      Several segments: 145.950-145.975,435.950-435.975
+     *
+     *  satmode format:
+     *      Single mode: FM
+     *      Modes complex Up/Downlink: USB/LSB
+     *      Several modes (one per uplink/downlink pair): FM,SSB
+     *      Several complex modes (one per uplink/downlink pair): USB/LSB,LSB/USB,FM
+     */
+    return createTableWithId(QStringLiteral("satellites"), QStringLiteral(
+        "satarrlid VARCHAR, "
+        "satname VARCHAR, "
+        "uplink VARCHAR, "
+        "downlink VARCHAR, "
+        "satmode VARCHAR, "
+        "UNIQUE (satarrlid)"));
 }
 
-bool DataBase::populateTableSatellites(const bool NoTmp)
+bool DataBase::populateTableSatellites()
 {
     // Data must come from:
     // https://lotw.arrl.org/lotw-help/frequently-asked-questions/#sats
     //qDebug() << Q_FUNC_INFO << " - Start";
 
     // qSqlQuery query;
-    QString tableName = QString();
-    QString squery = QString();
-    if (NoTmp)
-    {
-        tableName = "satellites";
-    }
-    else
-    {
-        tableName = "satellitestemp";
-    }
+    const QString tableName = QStringLiteral("satellites");
 
     // The satmode column has the following format: {Up/down-mode;Up/down-mode}
     // this way we can implement several freqs/modes per sat
@@ -1903,147 +928,59 @@ bool DataBase::populateTableSatellites(const bool NoTmp)
     return true;
 }
 
-bool DataBase::createTableEntity(const bool NoTmp)
-{ // NoTmp = false => TMP data table to operate and be deleted afterwards
-    //qDebug() << Q_FUNC_INFO << " - Start";
-
-    QString table = "entity";
-    if (!NoTmp)
-        table = "entitytemp";
-     //TODO: To add some columns in this the table to mark if worked/confirmed/band/Mode
-    QString stringQuery = QStringLiteral(
-        "CREATE TABLE %1 ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "name VARCHAR(40) NOT NULL,"
+bool DataBase::createTableEntity()
+{
+    if (!createTableWithId(QStringLiteral("entity"), QStringLiteral(
+        "name VARCHAR NOT NULL, "
         "cqz INTEGER NOT NULL, "
         "ituz INTEGER NOT NULL, "
         "continent INTEGER NOT NULL, "
-        "latitude REAL NOT NULL, "
-        "longitude REAL NOT NULL, "
-        "utc REAL NOT NULL, "
+        "latitude DOUBLE NOT NULL, "
+        "longitude DOUBLE NOT NULL, "
+        "utc DOUBLE NOT NULL, "
         "dxcc INTEGER NOT NULL, "
-        "mainprefix VARCHAR(15) NOT NULL, "
+        "mainprefix VARCHAR NOT NULL, "
         "deleted INTEGER, "
-        "sincedate VARCHAR(10), "
-        "todate VARCHAR(10), "
-        "isoname VARCHAR(10), "
-        "UNIQUE (dxcc, mainprefix), "
-        "FOREIGN KEY (continent) REFERENCES continent(id) )").arg(table);
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
+        "sincedate VARCHAR, "
+        "todate VARCHAR, "
+        "isoname VARCHAR, "
+        "UNIQUE (dxcc, mainprefix)")))
     {
         return false;
     }
-    QStringList indexQueries = {
-            QStringLiteral("CREATE INDEX idx_%1_mainprefix ON %1 (mainprefix)").arg(table),
-            QStringLiteral("CREATE INDEX idx_%1_cqz ON %1 (cqz)").arg(table),
-            QStringLiteral("CREATE INDEX idx_%1_ituz ON %1 (ituz)").arg(table),
-            QStringLiteral("CREATE INDEX idx_%1_continent ON %1 (continent)").arg(table)
-    };
 
+    const QStringList indexQueries = {
+        QStringLiteral("CREATE INDEX idx_entity_mainprefix ON entity (mainprefix)"),
+        QStringLiteral("CREATE INDEX idx_entity_cqz ON entity (cqz)"),
+        QStringLiteral("CREATE INDEX idx_entity_ituz ON entity (ituz)"),
+        QStringLiteral("CREATE INDEX idx_entity_continent ON entity (continent)")
+    };
     for (const QString &indexQuery : indexQueries)
     {
         if (!execQuery(Q_FUNC_INFO, indexQuery))
-        {
             return false;
-        }
     }
     return true;
 }
 
-
-bool DataBase::createTableBand(const bool NoTmp)
-{ // NoTmp = false => TMP data table to operate and be deleted afterwards
-        //qDebug() << Q_FUNC_INFO << " - Start" ;
-    QString stringQuery = QString();
-    // qSqlQuery query;
-    if (NoTmp)
-    {
-        stringQuery = "CREATE TABLE band" ;
-    }
-    else
-    {
-        stringQuery = "CREATE TABLE bandtemp" ;
-    }
-        stringQuery = stringQuery + QString(" (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                                            "lower REAL NOT NULL, "
-                                            "upper REAL NOT NULL, "
-                                            "cabrillo VARCHAR(6) NOT NULL, "
-                                            "name VARCHAR(40) NOT NULL, "
-                                            "UNIQUE (lower, upper, cabrillo, name) )");
-
-        //qDebug() << Q_FUNC_INFO << " - END" ;
-    return execQuery(Q_FUNC_INFO, stringQuery);
-}
-
-bool DataBase::syncLogQSOsOnBandTableChange()
+bool DataBase::createTableBand()
 {
-    //qDebug() << Q_FUNC_INFO ;
-    QString stringQuery;
-    QSqlQuery query;
-
-    stringQuery = "SELECT DISTINCT log.bandid FROM log ORDER BY bandid DESC";
-
-    if (!query.exec(stringQuery))
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        query.finish();
-        return false;
-    }
-
-    QList<int> bandIDs;
-    bandIDs.clear();
-    int bandid = -1;
-    while(query.next())
-    {
-        if (!query.isValid())
-        {
-            query.finish();
-            return false;
-        }
-        bandid = (query.value(0)).toInt();
-        if (bandid>0)
-        {
-            bandIDs.append (bandid);
-            bandid = -1;
-        }
-    }
-
-    if (bandIDs.length ()>0)
-    {
-        foreach(int i, bandIDs)
-        {
-            stringQuery = QString("UPDATE log SET bandid = (SELECT DISTINCT bandtemp.id FROM bandtemp INNER JOIN band ON band.name = bandtemp.name WHERE band.id='%1') WHERE log.bandid='%1'").arg(i);
-            //qDebug() << Q_FUNC_INFO << ": " << stringQuery ;
-            if (!query.exec(stringQuery))
-            {
-                query.finish();
-                return false;
-            }
-        }
-    }
-    query.finish ();
-
-    //qDebug() << Q_FUNC_INFO << " - END" ;
-    return true;
+    return createTableWithId(QStringLiteral("band"), QStringLiteral(
+        "lower DOUBLE NOT NULL, "
+        "upper DOUBLE NOT NULL, "
+        "cabrillo VARCHAR NOT NULL, "
+        "name VARCHAR NOT NULL, "
+        "UNIQUE (lower, upper, cabrillo, name)"));
 }
 
-bool DataBase::populateTableBand(const bool NoTmp)
+bool DataBase::populateTableBand()
 {
     // Cabrillo definition: http://wwrof.org/cabrillo/cabrillo-specification-v3/
 
     //qDebug() << Q_FUNC_INFO << " - Start";
 
 
-    QString tableName = QString();
-    QString squery = QString();
-    if (NoTmp)
-    {
-        tableName = "band";
-    }
-    else
-    {
-        tableName = "bandtemp";
-    }
+    const QString tableName = QStringLiteral("band");
 
 
     //To add a band, just create another line:
@@ -2142,141 +1079,9 @@ bool DataBase::populateContestData()
     return true;
 }
 
-bool DataBase::howManyQSOsInLog(const int i)
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-
-    QSqlQuery query;
-    QString sqlQueryString = QString("SELECT COUNT(id) from log WHERE lognumber='%1'").arg(i);
-    bool sqlOK = query.exec(sqlQueryString);
-
-    if (sqlOK)
-    {
-        query.next();
-        if (query.isValid())
-        {
-            //qDebug() << Q_FUNC_INFO << "  - END";
-            return (query.value(0)).toInt();
-        }
-        else
-        {
-                //qDebug() << Q_FUNC_INFO << "  - END-1";
-            query.finish();
-            return false;
-        }
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        query.finish();
-        //qDebug() << Q_FUNC_INFO << "  - END-2";
-        return false;
-    }
-    // query.finish();
-    //return -2;
-}
-
-bool DataBase::updateTo006()
-{// Updates the DB to 0.0.6
-    //qDebug() << Q_FUNC_INFO << ": latestRead: " << getDBVersion() ;
-
-    QString stringQuery = QString();
-
-    double latestReaded = getDBVersion();
-    if (latestReaded >= 0.006f)
-        return true;
-
-    if (!updateTo005())
-        return false;
-
-    if (!recreatePropModes())
-        return false;
-    if (!updateTableLog(6))
-        return false;
-
-    if (!createTableBand(false))
-        return false;
-
-    if (!populateTableBand(false))
-        return false;
-
-    if (!updateBandIdTableLogToNewOnes())
-        return false;
-
-    if (!execQuery(Q_FUNC_INFO, "DROP TABLE band"))
-        return false;
-
-    if (!execQuery(Q_FUNC_INFO, "ALTER TABLE bandtemp RENAME TO band"))
-        return false;
-
-    if (!updateTheModeTableAndSyncLog())
-        return false;
-
-    //if (!createTableClubLogStatus())
-    //    return false;
-
-    //if (!populateTableClubLogStatus())
-    //    return false;
-
-    return updateDBVersion(softVersion, "0.006");
-}
-
-bool DataBase::updateTableLog(const int _version)
-{
-    //qDebug() << Q_FUNC_INFO << QString::number(_version);
-    // _version helps to identify which update we need to run
-    if ((_version!=6) && (_version!=7))
-        return false;
-
-    QString queryString;
-    QString oldFields;  // This variable holds the list of fields BEFORE the update.
-                        // Updates are usually done to add ADIF fields to the DB.
-    // We need to move all the table except the new values that are included in this release:
-    switch (_version)
-    {
-        case 6:
-            oldFields = "qso_date, call, rst_sent, rst_rcvd, bandid, modeid, srx, stx, cqz, ituz, dxcc, address, age, cnty, comment, a_index, ant_az, ant_el, ant_path, arrl_sect, band_rx, checkcontest, class, contacted_op, contest_id, country, credit_submitted, credit_granted, distance, email, eq_call, eqsl_qslrdate, eqsl_qslsdate, eqsl_qsl_rcvd, eqsl_qsl_sent, force_init, freq, freq_rx, gridsquare, iota, iota_island_id, k_index, lat, lon, lotw_qslrdate, lotw_qslsdate, lotw_qsl_rcvd, lotw_qsl_sent, max_bursts, ms_shower, my_city, my_cnty, my_country, my_cq_zone, my_gridsquare, my_iota, my_iota_island_id, my_lat, my_lon, my_name, my_rig, my_sig, my_sig_info, my_state, my_street, name, notes, nr_bursts, nr_pings, operator, owner_callsign, pfx, precedence, prop_mode, public_key, qslmsg, qslrdate, qslsdate, qsl_rcvd, qsl_sent, qsl_rcvd_via, qsl_sent_via, qsl_via, qso_complete, qso_random, qth, rx_pwr, sat_mode, sat_name, sfi, sig, sig_info, srx_string, stx_string, state, station_callsign, swl, ten_ten, tx_pwr, web, qso_date_off, marked, lognumber";
-        break;
-        case 7:
-            oldFields = "qso_date, call, rst_sent, rst_rcvd, bandid, modeid, cqz, ituz, dxcc, address, age, cnty, comment, a_index, ant_az, ant_el, ant_path, arrl_sect, award_submitted, award_granted, band_rx, checkcontest, class, clublog_qso_upload_date, clublog_qso_upload_status, cont, contacted_op, contest_id, country, credit_submitted, credit_granted, darc_dok,distance, email, eq_call, eqsl_qslrdate, eqsl_qslsdate, eqsl_qsl_rcvd,eqsl_qsl_sent,fists, fists_cc, force_init, freq, freq_rx, gridsquare, hrdlog_qso_upload_date, hrdlog_qso_upload_status, iota, iota_island_id, k_index, lat, lon, lotw_qslrdate, lotw_qslsdate, lotw_qsl_rcvd, lotw_qsl_sent, max_bursts, ms_shower, my_antenna, my_city, my_cnty, my_country, my_cq_zone, my_dxcc, my_fists, my_gridsquare, my_iota, my_iota_island_id, my_itu_zone, my_lat, my_lon, my_name, my_postal_code, my_rig, my_sig, my_sig_info, my_sota_ref, my_state, my_street, my_usaca_counties, my_vucc_grids, name, notes, nr_bursts, nr_pings, operator, owner_callsign, pfx, precedence, prop_mode, public_key, qrzcom_qso_upload_date, qrzcom_qso_upload_status, qslmsg, qslrdate, qslsdate, qsl_rcvd,qsl_sent, qsl_rcvd_via, qsl_sent_via,qsl_via, qso_complete, qso_random, qth, region, rig, rx_pwr, sat_mode, sat_name, sfi, sig, sig_info, silent_key,skcc, sota_ref, srx_string, srx, stx_string, stx, state, station_callsign, submode, swl, uksmg, usaca_counties, ve_prov, vucc_grids, ten_ten, tx_pwr, web, qso_date_off, marked, lognumber";
-        break;
-        default:
-        // We should never reach this value but if we reach it, weexit the function
-            return false;
-        break;
-    }
-    queryString = QString ("INSERT INTO logtemp (%1) SELECT %2 FROM log").arg(oldFields, oldFields);
-    // Everything is ready, we can:
-    //  - create the temp table for log,
-    //  - move the data from the old table to the new one, taking into account the version
-    //  - rename drop the old table
-    //  - rename the new table temp as the regular log table
-
-    //qDebug() << Q_FUNC_INFO << " - Creating the table logtemp";
-    if (!createTableLog(false))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - Creation went OK, lets move the data to the logtemp table";
-    if (!execQuery(Q_FUNC_INFO, queryString))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - Data movement went OK, lets drop old log table";
-    if (!execQuery(Q_FUNC_INFO, "DROP TABLE log"))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - Deletion of the table went OK, lets move the logtemp to log";
-    queryString = "ALTER TABLE logtemp RENAME TO log" ;
-    return execQuery(Q_FUNC_INFO, queryString);
-}
-
-//TODO: Awards are deprecated
 bool DataBase::createAndPopulateAwardEnumeration()
 {
-    QString stringQuery = QString("CREATE TABLE award_enumeration ("
-             "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-             "name VARCHAR(15) NOT NULL)");
-
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
+    if (!createTableWithId(QStringLiteral("award_enumeration"), QStringLiteral("name VARCHAR NOT NULL")))
     {
             return false;
     }
@@ -2297,11 +1102,7 @@ bool DataBase::createAndPopulateAwardEnumeration()
 
 bool DataBase::createAndPopulateARRLSectEnumeration()
 {
-    QString stringQuery = QString("CREATE TABLE arrl_sect_enumeration ("
-               "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-               "shortname VARCHAR(2) NOT NULL, "
-               "name VARCHAR(30) NOT NULL)");
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
+    if (!createTableWithId(QStringLiteral("arrl_sect_enumeration"), QStringLiteral("shortname VARCHAR NOT NULL, name VARCHAR NOT NULL")))
         return false;
     if (!execQuery(Q_FUNC_INFO, "INSERT INTO arrl_sect_enumeration (shortname, name) VALUES ('AL', 'Alabama')"))
         return false;
@@ -2323,11 +1124,7 @@ bool DataBase::createAndPopulateARRLSectEnumeration()
 
 bool DataBase::createAndPopulateAnt_path_enumeration()
 {
-    QString stringQuery = QString("CREATE TABLE ant_path_enumeration ("
-                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                 "shortname VARCHAR(1) NOT NULL, "
-                 "name VARCHAR(15) NOT NULL)");
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
+    if (!createTableWithId(QStringLiteral("ant_path_enumeration"), QStringLiteral("shortname VARCHAR NOT NULL, name VARCHAR NOT NULL")))
     {
         return false;
     }
@@ -2349,11 +1146,7 @@ bool DataBase::createAndPopulateAnt_path_enumeration()
 bool DataBase::createAndPopulateContinents()
 {
     //qDebug() << Q_FUNC_INFO ;
-    QString stringQuery = QString("CREATE TABLE continent ("
-                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                 "shortname VARCHAR(2) NOT NULL, "
-                 "name VARCHAR(15) NOT NULL)");
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
+    if (!createTableWithId(QStringLiteral("continent"), QStringLiteral("shortname VARCHAR NOT NULL, name VARCHAR NOT NULL")))
     {
         return false;
     }
@@ -2386,701 +1179,9 @@ bool DataBase::createAndPopulateContinents()
 }
 
 
-bool DataBase::recreateTableEntity()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    QString stringQuery;
-
-    if (!createTableEntity(false))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - 10";
-    stringQuery = QString("INSERT INTO entitytemp (name, cqz, ituz, continent, latitude, longitude, utc, dxcc, mainprefix, deleted, sincedate, todate) SELECT name, cqz, ituz, continent, latitude, longitude, utc, dxcc, mainprefix, deleted, sincedate, todate FROM entity");
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - 30";
-    stringQuery = "DROP TABLE entity";
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - 30";
-    stringQuery = "ALTER TABLE entitytemp RENAME TO entity";
-    return execQuery(Q_FUNC_INFO, stringQuery);
-}
-
-bool DataBase::updateTableLogs()
-{
-    //qDebug() << Q_FUNC_INFO ;
-    QString stringQuery;
-
-    if (!createTableLogs(false))  // Now we have a temp entity table with the correct format
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << ": Table logstemp created!" ;
-    // Now we need to move all the data from the old to the temp logs table.
-
-    stringQuery = QString("INSERT INTO logstemp (logdate, stationcall, comment, logtype, logtypen) SELECT logdate, stationcall, comment, logtype, logtypen FROM logs");
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
-        return false;
-
-    stringQuery = "DROP TABLE logs";
-    if (!execQuery(Q_FUNC_INFO, stringQuery))
-        return false;
-
-    stringQuery = "ALTER TABLE logstemp RENAME TO logs";
-    return execQuery(Q_FUNC_INFO, stringQuery);
-}
-
-bool DataBase::updateModeIdFromSubModeId()
-{// Updates the log with the new mode IDs in each QSO:
-    // STEP-1: Get the modeid, submode and QSOid from the log
-    // STEP-2: uses those ids to get the names of the mode/submode in the mode table (the old one)
-    // STEP-3: uses those names in the modetemp table (the new one) to get the new IDs
-    // STEP-4: Updates the new IDs in the QSO in the log
-    // Both modeid and submode point to the mode table, so both have to be remapped whenever
-    // that table is rebuilt or they would end up pointing to the wrong mode.
-
-    //qDebug() << Q_FUNC_INFO ;
-    bool cancel = false;
-    bool alreadyCancelled = false;
-    QString modetxt = QString();
-    QString sq = QString();
-    bool sqlOk3 = false;
-    int modeFound = -1;
-    int id = -1;
-
-    int qsos;
-    int i = 0;
-    QString aux;
-    QSqlQuery query;
-    bool sqlOk = query.exec("SELECT COUNT (*) FROM log");
-
-    if (sqlOk)
-    {
-        query.next();
-        qsos = (query.value(0)).toInt();
-        query.finish();
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        query.finish();
-             //qDebug() << Q_FUNC_INFO << ": FALSE END"  ;
-        return false;
-    }
-
-    int step = util->getProgresStepForDialog(qsos);
-
-    QProgressDialog progress(QObject::tr("Updating mode information..."), QObject::tr("Abort updating"), 0, qsos);
-    progress.setMaximum(qsos);
-    progress.setWindowModality(Qt::WindowModal);
-    QHash<QString, int> modeIDs;
-
-    QSqlQuery qMode;
-    if (!qMode.exec("SELECT submode, id FROM mode"))
-    {
-        queryErrorManagement(Q_FUNC_INFO, qMode.lastError().databaseText(),
-                             qMode.lastError().text(), qMode.lastQuery());
-        return false;
-    }
-    while (qMode.next())
-        modeIDs.insert(qMode.value(0).toString(), qMode.value(1).toInt());
-
-    // Old id -> submode name, so STEP-2 is a hash lookup instead of a reverse search
-    QHash<int, QString> oldIdToSubmode;
-    for (auto it = modeIDs.cbegin(); it != modeIDs.cend(); ++it)
-        oldIdToSubmode.insert(it.value(), it.key());
-
-    // Submode name -> new id, so STEP-3 needs no query per QSO
-    QHash<QString, int> newModeIDs;
-    QSqlQuery qNewMode;
-    if (!qNewMode.exec("SELECT submode, id FROM modetemp"))
-    {
-        queryErrorManagement(Q_FUNC_INFO, qNewMode.lastError().databaseText(),
-                             qNewMode.lastError().text(), qNewMode.lastQuery());
-        return false;
-    }
-    while (qNewMode.next())
-        newModeIDs.insert(qNewMode.value(0).toString(), qNewMode.value(1).toInt());
-
-    sqlOk = query.exec("SELECT modeid, id, submode FROM log ORDER BY modeid");                                          // STEP-1
-
-    if (sqlOk)
-    {
-        while (query.next())
-        {
-            modetxt = QString();
-            modeFound = -1;
-
-            if (query.isValid())
-            {
-                i++;
-
-                if (( (i % step )== 0) )
-                { // To update the speed I will only show the progress once each X QSOs
-                    aux = QObject::tr("Updating mode information...") + "\n" + QObject::tr("QSO: ")  + QString::number(i) + "/" + QString::number(qsos);
-                    progress.setLabelText(aux);
-                    progress.setValue(i);
-                }
-
-                modeFound = (query.value(0)).toInt();
-                id = (query.value(1)).toInt();
-                const int oldSubModeId = (query.value(2)).toInt();
-                     //qDebug() << Q_FUNC_INFO << ": (STEP-1) modeFound (numb): " << QString::number(modeFound) ;
-                modetxt = oldIdToSubmode.value(modeFound);                                                              // STEP-2
-
-                     //qDebug() << Q_FUNC_INFO << ": (STEP-2) mode found (txt): " << modetxt ;
-
-                // log.submode is remapped together with log.modeid: both are ids of the mode
-                // table and would dangle otherwise. QSOs older than the submode column fall
-                // back to the mode, which is all that was ever stored for them.
-                const QString subModeTxt = oldIdToSubmode.value(oldSubModeId > 0 ? oldSubModeId : modeFound);
-
-                const int newModeId    = newModeIDs.value(modetxt, -1);                                                 // STEP-3
-                const int newSubModeId = newModeIDs.value(subModeTxt, -1);
-
-                if (newModeId > 0)
-                {
-                    if (newSubModeId > 0)
-                        sq = QString ("UPDATE log SET modeid='%1', submode='%2' WHERE id='%3'")                          // STEP-4
-                                 .arg(newModeId).arg(newSubModeId).arg(id);
-                    else
-                        sq = QString ("UPDATE log SET modeid='%1' WHERE id='%2'").arg(newModeId).arg(id);
-                    sqlOk3 = execQuery(Q_FUNC_INFO, sq);
-
-                    if (sqlOk3)
-                    {
-                        //qDebug() << Q_FUNC_INFO << ": (STEP-4) ID: " << QString::number(id) << " updated to: " << QString::number(newModeId) <<"/"<< modetxt ;
-                    }
-                    else
-                    {
-                        //qDebug() << Q_FUNC_INFO << ": (STEP-4) ID: " << QString::number(id) << " NOT updated-2"  ;
-                    }
-                }
-                else
-                {
-                         //qDebug() << Q_FUNC_INFO << ": ID: " << QString::number(id) << " NOT updated-1, mode not found: " << modetxt ;
-                }
-            }
-
-            if ( progress.wasCanceled() )
-            {
-                if (!alreadyCancelled)
-                {
-                    alreadyCancelled = true;
-
-                    if (confirmCancellation(
-                            nullptr)) { // Pasamos 'this' si Database es un Widget, si no, usa nullptr
-                        cancel = true;
-                    } else {
-                        cancel = false;
-                        progress.setCancelButton(nullptr);
-                    }
-                }
-            }
-        }
-        query.finish();
-        if (cancel && (!alreadyCancelled))
-        {
-                //qDebug() << Q_FUNC_INFO << ": FALSE END 2"  ;
-            query.finish();
-            return false;
-        }
-            //qDebug() << Q_FUNC_INFO << ": END"  ;
-        query.finish();
-        return true;
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-            //qDebug() << Q_FUNC_INFO << ": FALSE END 3"  ;
-        query.finish();
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << ": CHECK IF this is seen - END"  ;
-}
-
-bool DataBase::confirmCancellation(QWidget *parent)
-{
-    QMessageBox::StandardButton reply;
-    reply = QMessageBox::question(parent,
-                                  tr("KLog - DB update"),
-                                  tr("Canceling this update will cause data inconsistencies and "
-                                     "possibly data loss. Do you still want to cancel?"),
-                                  QMessageBox::Yes | QMessageBox::No,
-                                  QMessageBox::No);
-
-    return (reply == QMessageBox::Yes);
-}
-
-bool DataBase::updateBandIdTableLogToNewOnes()
-{
-       //qDebug() << Q_FUNC_INFO  ;
-
-    QHash<int, QString> bandHash;
-    QSqlQuery qBand;
-    if (!qBand.exec("SELECT id, name FROM band"))
-    {
-        queryErrorManagement(Q_FUNC_INFO, qBand.lastError().databaseText(),
-                             qBand.lastError().text(), qBand.lastQuery());
-        return false;
-    }
-    while (qBand.next())
-        bandHash.insert(qBand.value(0).toInt(), qBand.value(1).toString());
-
-
-    QString bandtxt = QString();
-
-    bool cancel = false;
-    bool alreadyCancelled = false;
-    //int errorCode = -1;
-
-    QString sq = QString();
-    bool sqlOk2 = false;
-    bool sqlOk3 = false;
-    int bandFound = -1;
-    int id = -1;
-    int qsos;
-    int i = 0;
-    QString aux;
-    QSqlQuery query;
-    bool sqlOk = query.exec("SELECT COUNT (*) FROM log");
-
-    if (sqlOk)
-    {
-        query.next();
-        qsos = (query.value(0)).toInt();
-        query.finish();
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        //qDebug() << Q_FUNC_INFO <<  " : FALSE END"  ;
-        query.finish();
-        return false;
-    }
-
-    int step = util->getProgresStepForDialog(qsos);
-
-    QProgressDialog progress(QObject::tr("Updating bands information..."), QObject::tr("Abort updating"), 0, qsos);
-    progress.setMaximum(qsos);
-    progress.setWindowModality(Qt::WindowModal);
-
-    //updateBandHash();
-    sqlOk = query.exec("SELECT bandid, id FROM log ORDER BY bandid DESC");
-
-    if (sqlOk)
-    {
-        while (query.next() && (!cancel) )
-        {
-            bandtxt = QString();
-            //bandFound = -1;
-
-            if (query.isValid())
-            {
-                i++;
-
-                if (( (i % step )== 0) )
-                { // To update the speed I will only show the progress once each X QSOs
-                    aux = QObject::tr("Updating bands information...") + "\n" + QObject::tr("QSO: ")  + QString::number(i) + "/" + QString::number(qsos);
-                    progress.setLabelText(aux);
-                    progress.setValue(i);
-                }
-
-
-                bandFound = (query.value(0)).toInt();
-                id = (query.value(1)).toInt();
-                bandtxt = bandHash.value(bandFound);
-                //bandtxt = getBandNameFromNumber(bandFound);
-
-                     //qDebug() << Q_FUNC_INFO <<  " : band found: " << bandtxt ;
-                QSqlQuery query2;
-                sq = QString("SELECT id FROM bandtemp WHERE name='%1'").arg(bandtxt);
-                sqlOk2 = query2.exec(sq);
-
-                if (sqlOk2)
-                {
-                    if (query2.next())
-                    {
-                        if (query2.isValid())
-                        {
-                            bandFound = query2.value(0).toInt();
-
-                            sq = QString ("UPDATE log SET bandid='%1' WHERE id='%2'").arg(bandFound).arg(id);
-                            query.finish();
-                            sqlOk3 = execQuery(Q_FUNC_INFO, sq);
-                            if (sqlOk3)
-                            {
-                                     //qDebug() << Q_FUNC_INFO <<  " : ID: " << QString::number(id) << " updated to: " << QString::number(bandFound) <<"/"<< bandtxt ;
-                            }
-                            else
-                            {
-                                    // queryErrorManagement(Q_FUNC_INFO, query3.lastError().databaseText(), query3.lastError().nativeErrorCode(), query3.lastQuery());
-                                    //qDebug() << Q_FUNC_INFO <<  " : ID: " << QString::number(id) << " NOT updated-2"  ;
-                                    //qDebug() << Q_FUNC_INFO <<  " : QSOs not updated to main log" ;
-                            }
-                        }
-                        else
-                        {
-                                 //qDebug() << Q_FUNC_INFO <<  " : query2 not valid "   ;
-                        }
-                    }
-                    else
-                    {
-                          //qDebug() << Q_FUNC_INFO <<  " : query2 not next "   ;
-                    }
-                    query2.finish();
-                }
-                else
-                {
-                    queryErrorManagement(Q_FUNC_INFO, query2.lastError().databaseText(), query2.lastError().nativeErrorCode(), query2.lastQuery());
-                    query2.finish();
-                         //qDebug() << Q_FUNC_INFO <<  " : ID: " << QString::number(id) << " NOT updated-1"  ;
-                }
-            }
-
-            if ( progress.wasCanceled() )
-            {
-                if (!alreadyCancelled)
-                {
-                    alreadyCancelled = true;
-
-                    if (confirmCancellation(nullptr)) {
-                        cancel = true;
-                    } else {
-                        cancel = false;
-                        progress.setCancelButton(nullptr);
-                    }
-                }
-            }
-        }
-        query.finish();
-        if (cancel && (!alreadyCancelled))
-        {
-                //qDebug() << Q_FUNC_INFO <<  " : FALSE END 2"  ;
-            return false;
-        }
-            //qDebug() << Q_FUNC_INFO <<  " : END OK"  ;
-        return true;
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        query.finish();
-            //qDebug() << Q_FUNC_INFO <<  " : FALSE END 3"  ;
-        return false;
-    }
-}
-
-bool DataBase::updateTo007()
-{// Updates the DB to 0.0.7
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn007 = false;
-    bool IAmIn006 = false;
-    bool ErrorUpdating = false;
-    QString stringQuery = QString();
-
-    QSqlQuery query;
-    latestReaded = getDBVersion();
-    bool sqlOk = false;
-
-    if (latestReaded >= 0.007f)
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- I am in 007" ;
-        return true;
-    }
-    else
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- I am not in 007" ;
-        IAmIn007 = false;
-    }
-
-
-    while (!IAmIn007 && !ErrorUpdating)
-    {
-        while (!IAmIn006 && !ErrorUpdating)
-        {
-                //qDebug() <<  Q_FUNC_INFO << " -- And I am not in 006" ;
-            IAmIn006 = updateTo006();
-        }
-           //qDebug() <<  Q_FUNC_INFO << " -- And I am in 006!!!!" ;
-        if (ErrorUpdating)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -NOK-1" ;
-             // emit debugLog(Q_FUNC_INFO, "1", 7);
-
-            return false;
-        }
-        sqlOk = updateDBVersion(softVersion, "0.007");
-
-        if (sqlOk)
-        { // Version updated
-            IAmIn007 = updateTableLog(6);
-        }
-        else
-        { // Version not updated
-               //qDebug() <<  Q_FUNC_INFO << " -NOK-2" ;
-              // emit debugLog(Q_FUNC_INFO, "2", 7);
-
-            return false;
-        }
-        //DO ALL THE TASKS TO BE IN 0.007 from 0.006 HERE and set ErrorUpdating if it is not possible.
-        //IAmIn007 = true;
-    }
-       //qDebug() <<  Q_FUNC_INFO << " -END" ;
-
-    return IAmIn007;
-}
-
-
-bool DataBase::updateTo008()
-{// Updates the DB to 0.0.8
-    //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn008 = false;
-    bool IAmIn007 = false;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.008f)
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- I am in 008" ;
-        return true;
-    }
-    else
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- I am not in 008" ;
-        IAmIn008 = false;
-    }
-
-
-    while (!IAmIn008)
-    {
-        while (!IAmIn007 )
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- And I am not in 007" ;
-            IAmIn007 = updateTo007();
-        }
-           //qDebug() <<  Q_FUNC_INFO << " -- I am in 007" ;
-
-
-        //DO ALL THE TASKS TO BE IN 0.008 from 0.007 HERE and set ErrorUpdating if it is not possible.
-
-        IAmIn008 = updateTheModeTableAndSyncLog();
-        if (IAmIn008)
-        {
-            bool sqlOk = updateDBVersion(softVersion, "0.008");
-            if (sqlOk)
-            { // Version updated
-                   //qDebug() <<  Q_FUNC_INFO << " -- OK" ;
-            }
-            else
-            { // Version not updated
-                   //qDebug() <<  Q_FUNC_INFO << " -- NOK-3" ;
-               // emit debugLog(Q_FUNC_INFO, "2", 7);
-                return false;
-            }
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- NOK-2" ;
-           // emit debugLog(Q_FUNC_INFO, "3", 7);
-            return false;
-        }
-    }
-       //qDebug() <<  Q_FUNC_INFO << " -- END" ;
-    if (!IAmIn008)
-    {/*emit debugLog(Q_FUNC_INFO, "4", 7);*/
-    }
-    return IAmIn008;
-}
-
-
-bool DataBase::updateTo009()
-{// Updates the DB to 0.0.9 - We add the Satellite tables
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn009 = false;
-    bool IAmIn008 = false;
-    bool ErrorUpdating = false;
-
-    //qDebug() <<  Q_FUNC_INFO << " -Checking:" << QString::number(latestReaded) << ":" << QString::number(0.009);
-    latestReaded = getDBVersion();
-   if (latestReaded >= 0.009f)
-    //if ((latestReaded = 0.009) || (latestReaded > 0.009))
-    {
-            //qDebug() <<  Q_FUNC_INFO << " -- I am in 009" ;
-        //IAmIn009 = true;
-        return true;
-    }
-    else
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- I am not in 009 I am in: " << QString::number(latestReaded);
-        IAmIn009 = false;
-    }
-        //qDebug() <<  Q_FUNC_INFO << " -compared latestRead: " << QString::number(latestReaded) ;
-    while (!IAmIn009 && !ErrorUpdating)
-    {
-        while (!IAmIn008 && !ErrorUpdating)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- And I am not in 008" ;
-            IAmIn008 = updateTo008();
-        }
-           //qDebug() <<  Q_FUNC_INFO << " -- And I am already at least in 008" ;
-        if (ErrorUpdating)
-        {
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-        bool sqlOk = updateDBVersion(softVersion, "0.009");
-
-        if (sqlOk)
-        { // Version updated
-               //qDebug() <<  Q_FUNC_INFO << " -- version updated" ;
-            //IAmIn009 = updateTableLog(6);
-        }
-        else
-        { // Version not updated
-               //qDebug() <<  Q_FUNC_INFO << " -- version not updated" ;
-        }
-        //DO ALL THE TASKS TO BE IN 0.009 from 0.008 HERE and set ErrorUpdating if it is not possible.
-        if (recreateSatelliteData())
-        //if (createTableSatellites(true))
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- createTableSatellites OK" ;
-            //if (populateTableSatellites(true))
-
-            if (recreateTableEntity())
-            {
-                  //qDebug() <<  Q_FUNC_INFO << " -- recreateTableEntity OK" ;
-               if (updateTheEntityTableISONames())
-               {
-                     //qDebug() <<  Q_FUNC_INFO << " -- isonames updated" ;
-                  // Now I need to update the logs table
-
-                  if (updateTableLogs())
-                  {
-                         //qDebug() <<  Q_FUNC_INFO << " -- logs updated and Function finished successfuly!!" ;
-                      IAmIn009 = true;
-                  }
-                  else
-                  {
-                         //qDebug() <<  Q_FUNC_INFO << " -- logs NOT updated" ;
-                      IAmIn009 = false;
-                      ErrorUpdating = true;
-                  }
-               }
-               else
-               {
-                     //qDebug() <<  Q_FUNC_INFO << " -- isonames NOT updated" ;
-                  IAmIn009 = false;
-                  ErrorUpdating = true;
-               }
-            }
-            else
-            {
-               ErrorUpdating = true;
-               IAmIn009 = false;
-            }
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- createTableSatellites FALSE" ;
-            ErrorUpdating = true;
-            IAmIn009 = false;
-        }
-    }
-
-         //qDebug() <<  Q_FUNC_INFO << " -- END" ;
-    if (!IAmIn009)
-    {
-       // emit debugLog(Q_FUNC_INFO, "1", 7);
-    }
-    return IAmIn009;
-}
-
-
-bool DataBase::updateTo010()
-{// Updates the DB to 0.010:
-    // We add FT8 mode and
-    // AS Propagation
-
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn010 = false;
-    bool IAmIn009 = false;
-    bool ErrorUpdating = false;
-    QString stringQuery = QString();
-    QSqlQuery query;
-
-    latestReaded = getDBVersion();
-        //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << QString::number(latestReaded) << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.010f)
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- I am in 010" ;
-        return true;
-    }
-    else
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- I am not in 010 I am in: " << QString::number(latestReaded);
-
-        while (!IAmIn009 && !ErrorUpdating)
-        {
-                 //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 009: !" ;
-            IAmIn009 = updateTo009();
-
-            if (IAmIn009)
-            {
-                     //qDebug() <<  Q_FUNC_INFO << " -- updateTo009 returned TRUE - I am in 0.009: " << QString::number(latestReaded) ;
-            }
-            else
-            {
-                     //qDebug() <<  Q_FUNC_INFO << " -- updateTo009 returned FALSE - I am NOT in 0.009: " << QString::number(latestReaded) ;
-                ErrorUpdating = false;
-            }
-        }
-
-        if (ErrorUpdating)
-        {
-                 //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-
-    bool sqlOk = execQuery(Q_FUNC_INFO, "UPDATE band SET lower = '0.1357', upper = '0.1378' WHERE name='2190M'");
-    if (sqlOk)
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- Band update OK" ;
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-             //qDebug() <<  Q_FUNC_INFO << " -- Band update NOK" ;
-    }
-
-
-    execQuery(Q_FUNC_INFO, QString("INSERT INTO mode (submode, name, cabrillo, deprecated) VALUES ('FT8', 'FT8', 'NO', '0')"));
-    execQuery(Q_FUNC_INFO, QString("INSERT INTO prop_mode_enumeration (shortname, name) VALUES ('AS', 'Aircraft Scatter')"));
-
-
-    if (updateDBVersion(softVersion, "0.010"))
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- We are in 010! " ;
-        IAmIn010 = true;
-    }
-    else
-    {
-             //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 010! " ;
-        IAmIn010 = false;
-       // emit debugLog(Q_FUNC_INFO, "1", 7);
-    }
-
-         //qDebug() <<  Q_FUNC_INFO << " -- END" ;
-    return IAmIn010;
-}
-
 bool DataBase::updateDBVersion(QString _softV, QString _dbV)
 {
-    QString dateString = util->getDateSQLiteStringFromDate(QDate::currentDate());
+    QString dateString = util->getDateDBStringFromDate(QDate::currentDate());
     //qDebug() << Q_FUNC_INFO << " - Start (date/SoftVersion/dbVersion): " << dateString << "/" << _softV << "/" << _dbV ;
     // qString stringQuery = "INSERT INTO softwarecontrol (dateupgrade, softversion, dbversion) VALUES ('" + dateString + "', '" + _softV + "', '" + _dbV + "')";
 
@@ -3095,65 +1196,6 @@ bool DataBase::updateDBVersion(QString _softV, QString _dbV)
     //return execQuery(Q_FUNC_INFO, stringQuery);
 }
 
-
-bool DataBase::updateTheModeTableAndSyncLog()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    QSqlQuery query;
-
-    createTableMode(false);         // Create modetemp
-    populateTableMode(false);       // Populate modetemp
-
-    updateModeIdFromSubModeId();    // Updates the log with the new mode IDs in each QSO
-    //updateModeIdTableAward(1); //DXCC
-    //updateModeIdTableAward(2); // WAZ
-
-
-    bool sqlOK = execQuery(Q_FUNC_INFO, "DROP TABLE mode");
-    if (sqlOK)
-    {
-             //qDebug() << Q_FUNC_INFO << "  - - OK - mode was dropped" ;
-        sqlOK = execQuery(Q_FUNC_INFO, "ALTER TABLE modetemp RENAME TO mode");
-        if (!sqlOK)
-        {
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-        }
-        return sqlOK;
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-            //qDebug() << Q_FUNC_INFO << "  -- ERROR - modetemp not dropped" ;
-       // emit debugLog(Q_FUNC_INFO, "2", 7);
-        return false;
-    }
-         //qDebug() << Q_FUNC_INFO << "  - END";
-    //return true;
-}
-
-bool DataBase::recreateTableBand()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    QSqlQuery query;
-
-    createTableBand(false);         // Create modetemp
-    populateTableBand(false);       // Populate modetemp
-    syncLogQSOsOnBandTableChange();
-
-    if (execQuery(Q_FUNC_INFO, "DROP TABLE band"))
-    {
-       // emit debugLog(Q_FUNC_INFO, "1", 7);
-        return execQuery(Q_FUNC_INFO, "ALTER TABLE bandtemp RENAME TO band");
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-        //qDebug() << Q_FUNC_INFO << "  -  ERROR - bandtemp not dropped" ;
-       // emit debugLog(Q_FUNC_INFO, "2", 7);
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << "  - END";
-}
 
 QMultiMap<QString, int> DataBase::fillCountryCodes()
 {
@@ -3580,27 +1622,6 @@ bool DataBase::doesEntityTablehaveData()
     return ((query.value(0)).toInt() > 0);
 }
 
-bool DataBase::isTheTableExisting(const QString &_tableName)
-{
-    QSqlQuery query;
-
-    QString sq = QString("SELECT COUNT(name) FROM sqlite_master WHERE name='%1'").arg(_tableName);
-    if (query.exec(sq))
-        return false;
-
-    if (!query.next())
-        return false;
-
-    if (!query.isValid())
-        return false;
-
-    int _n = (query.value(0)).toInt();
-    query.finish();
-    return (_n>0);
-}
-
-
-
 bool DataBase::hasTheTableData(const QString &_tableName)
 {
     //qDebug() << Q_FUNC_INFO << ": " << _tableName ;
@@ -3622,1128 +1643,6 @@ bool DataBase::hasTheTableData(const QString &_tableName)
     int _num = (query.value(0)).toInt();
     query.finish();
     return (_num > 0);
-}
-
-bool DataBase::updateTo011()
-{// Updates the DB to 0.011:
-    // We add FT8 mode and
-    // AS Propagation
-
-
-       //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn011 = false;
-    bool IAmIn010 = false;
-
-    QString stringQuery = QString();
-    // qSqlQuery query;
-
-    //bool sqlOk = false;
-    latestReaded = getDBVersion();
-       //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << QString::number(latestReaded) << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.011f)
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- I am in 011" ;
-        return true;
-    }
-    else
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.012 I am in: " << QString::number(latestReaded);
-        bool ErrorUpdating = false;
-        while (!IAmIn010 && !ErrorUpdating)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 010: !" ;
-            IAmIn010 = updateTo010();
-
-            if (IAmIn010)
-            {
-                     //qDebug() <<  Q_FUNC_INFO << " -- updateTo010 returned TRUE - I am in 0.010: " << QString::number(latestReaded) ;
-            }
-            else
-            {
-                   //qDebug() <<  Q_FUNC_INFO << " -- updateTo009 returned FALSE - I am NOT in 0.010: " << QString::number(latestReaded) ;
-                ErrorUpdating = false;
-            }
-        }
-
-        if (ErrorUpdating)
-        {
-                 //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-    if (!recreateSatelliteData())
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- Sats update NOK " ;
-       // emit debugLog(Q_FUNC_INFO, "2", 7);
-        return false;
-    }
-
-
-    if(!execQuery(Q_FUNC_INFO, "INSERT INTO mode (submode, name, cabrillo, deprecated) VALUES ('MSK144', 'MSK144', 'NO', '0')"))
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- MSK NOK " ;
-       // emit debugLog(Q_FUNC_INFO, "5", 7);
-        return false;
-    }
-
-
-    if (!recreateTableLog())
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- Failed to recreate Table Log " ;
-       // emit debugLog(Q_FUNC_INFO, "6", 7);
-        return false;
-    }
-
-    if (updateDBVersion(softVersion, "0.011"))
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- We are in 011! " ;
-        IAmIn011 = true;
-    }
-    else
-    {
-           //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 011! " ;
-        IAmIn011 = false;
-    }
-
-       //qDebug() <<  Q_FUNC_INFO << " -- END" ;
-    if (!IAmIn011)
-    {// emit debugLog(Q_FUNC_INFO, "8", 7);
-    }
-    return IAmIn011;
-}
-
-
-bool DataBase::updateTo012()
-{
-    // Updates the DB to 0.012:
-    // Change the table qsl_via to qsl_via_enumeration
-    // Solve the supportedContest table missing bug in some deployments
-
-
-           //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-        bool IAmIn011 = false;
-        bool ErrorUpdating = false;
-        latestReaded = getDBVersion();
-           //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-        if (latestReaded >= 0.012f)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am in 012" ;
-            return true;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.012 I am in: " << getDBVersion() ;
-            while (!IAmIn011 && !ErrorUpdating)
-            {
-                   //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 011: !" ;
-                IAmIn011 = updateTo011();
-
-                if (IAmIn011)
-                {
-                         //qDebug() <<  Q_FUNC_INFO << " -- updateTo011 returned TRUE - I am in 0.011: " << QString::number(latestReaded) ;
-                }
-                else
-                {
-                        //qDebug() <<  Q_FUNC_INFO << " -- updateTo011 returned FALSE - I am NOT in 0.011: " << QString::number(latestReaded) ;
-                    ErrorUpdating = false;
-                }
-            }
-            if (ErrorUpdating)
-            {
-                    //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-                // emit debugLog(Q_FUNC_INFO, "1", 7);
-                return false;
-            }
-        }
-
-        // Now I am in the previous version and I can update the DB.
-        //bool sqlOK = false;
-
-        if (isTheTableExisting("supportedcontest"))
-        {
-            bool sqlOK = execQuery(Q_FUNC_INFO, "DROP TABLE supportedcontest");
-            if (sqlOK)
-            {
-                if (createTableSupportedContest())
-                {
-                    sqlOK = recreateSupportedContest();
-                }
-                else
-                {
-                       //qDebug() <<  Q_FUNC_INFO << " -UPDATED NOK-1!" ;
-                   // emit debugLog(Q_FUNC_INFO, "2", 7);
-                   return false;
-                }
-            }
-        }
-        else
-        {
-            if (createTableSupportedContest())
-            {
-               if (!recreateSupportedContest())
-               {
-                      //qDebug() <<  Q_FUNC_INFO << " -UPDATED NOK-2!" ;
-                  // emit debugLog(Q_FUNC_INFO, "3", 7);
-                   return false;
-               }
-            }
-        }
-
-        if (updateDBVersion(softVersion, "0.012"))
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- We are in 012! " ;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 012! " ;
-           // emit debugLog(Q_FUNC_INFO, "4", 7);
-            return false;
-        }
-
-           //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-        return true;
-}
-
-bool DataBase::updateTo013()
-{
-    // Updates the DB to 0.013:
-    // Change the table qsl_via to qsl_via_enumeration
-    // Solve the supportedContest table missing bug in some deployments
-
-
-           //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-        bool IAmIn012 = false;
-        bool ErrorUpdating = false;
-        latestReaded = getDBVersion();
-           //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-        if (latestReaded >= 0.013f)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am in 013" ;
-            return true;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.013 I am in: " << getDBVersion() ;
-            while (!IAmIn012 && !ErrorUpdating)
-            {
-                   //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 012: !" ;
-                IAmIn012 = updateTo012();
-
-                if (IAmIn012)
-                {
-                         //qDebug() <<  Q_FUNC_INFO << " -- updateTo012 returned TRUE - I am in 0.012: " << QString::number(latestReaded) ;
-                }
-                else
-                {
-                        //qDebug() <<  Q_FUNC_INFO << " -- updateTo011 returned FALSE - I am NOT in 0.012: " << QString::number(latestReaded) ;
-                    ErrorUpdating = false;
-                }
-            }
-            if (ErrorUpdating)
-            {
-                    //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-               // emit debugLog(Q_FUNC_INFO, "1", 7);
-                return false;
-            }
-        }
-
-        // Now I am in the previous version and I can update the DB.
-
-        if (!recreateSupportedContest())
-        {
-           // emit debugLog(Q_FUNC_INFO, "2", 7);
-            /*emit debugLog(Q_FUNC_INFO, "0", 7);*/
-            return false;
-        }
-
-         execQuery(Q_FUNC_INFO, "DROP TABLE IF exists qsl_via");
-         if (createTableQSL_Via_enumeration())
-         {
-             if (!populateTableQSL_Via_enumeration())
-             {
-                // emit debugLog(Q_FUNC_INFO, "3", 7);
-                 return false;
-             }
-         }
-         else
-         {
-            // emit debugLog(Q_FUNC_INFO, "4", 7);
-             return false;
-         }
-        if (updateDBVersion(softVersion, "0.013"))
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- We are in 013! " ;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 013! " ;
-           // emit debugLog(Q_FUNC_INFO, "5", 7);
-            return false;
-        }
-
-           //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-        return true;
-}
-
-
-bool DataBase::updateTo014()
-{
-    // Updates the DB to 0.014:
-    // Updates the Satellite DB
-
-
-           //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-        bool IAmIn013 = false;
-        bool ErrorUpdating = false;
-        latestReaded = getDBVersion();
-           //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-        if (latestReaded >= 0.014f)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am in 013" ;
-            return true;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.013 I am in: " << getDBVersion() ;
-            while (!IAmIn013 && !ErrorUpdating)
-            {
-                   //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 013: !" ;
-                IAmIn013 = updateTo013();
-
-                if (IAmIn013)
-                {
-                         //qDebug() <<  Q_FUNC_INFO << " -- updateTo012 returned TRUE - I am in 0.013: " << QString::number(latestReaded) ;
-                }
-                else
-                {
-                        //qDebug() <<  Q_FUNC_INFO << " -- updateTo011 returned FALSE - I am NOT in 0.013: " << QString::number(latestReaded) ;
-                    ErrorUpdating = false;
-                }
-            }
-            if (ErrorUpdating)
-            {
-                    //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-               // emit debugLog(Q_FUNC_INFO, "1", 7);
-                return false;
-            }
-        }
-
-        // Now I am in the previous version and I can update the DB.
-
-
-        if (!recreateSatelliteData())
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Sats update NOK " ;
-           // emit debugLog(Q_FUNC_INFO, "2", 7);
-            return false;
-        }
-
-
-        if (updateDBVersion(softVersion, "0.014"))
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- We are in 013! " ;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 013! " ;
-           // emit debugLog(Q_FUNC_INFO, "3", 7);
-            return false;
-        }
-
-           //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-        return true;
-}
-
-
-bool DataBase::updateTo015()
-{
-    // Updates the DB to 0.015:
-    // Adds the FT4 mode
-
-    //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn014 = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-      //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.015f)
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- I am in 013" ;
-        return true;
-    }
-    else
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.014 I am in: " << getDBVersion() ;
-        while (!IAmIn014 && !ErrorUpdating)
-        {
-              //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 014: !" ;
-            IAmIn014 = updateTo014();
-            if (IAmIn014)
-            {
-                  //qDebug() <<  Q_FUNC_INFO << " -- updateTo013 returned TRUE - I am in 0.014: " << QString::number(latestReaded) ;
-            }
-            else
-            {
-                  //qDebug() <<  Q_FUNC_INFO << " -- updateTo011 returned FALSE - I am NOT in 0.014: " << QString::number(latestReaded) ;
-                ErrorUpdating = false;
-            }
-        }
-        if (ErrorUpdating)
-        {
-              //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-
-    if (updateTheModeTableAndSyncLog())
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- updateTheModeTableAndSyncLog OK" ;
-    }
-    else
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -UPDATED NOK!(9)" ;
-        //ErrorUpdating = true;
-    }
-
-
-    if (updateDBVersion(softVersion, "0.015"))
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- We are in 015! " ;
-    }
-    else
-    {
-          //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 014! " ;
-       // emit debugLog(Q_FUNC_INFO, "2", 7);
-        return false;
-    }
-      //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo016()
-{
-    // Updates the DB to 0.016:
-    // Updates the Satellite DB
-
-
-           //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-        bool IAmIn015 = false;
-        bool ErrorUpdating = false;
-        latestReaded = getDBVersion();
-           //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-        if (latestReaded >= 0.016f)
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am in 015" ;
-            return true;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.015 I am in: " << getDBVersion() ;
-            while (!IAmIn015 && !ErrorUpdating)
-            {
-                   //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 015: !" ;
-                IAmIn015 = updateTo015();
-
-                if (IAmIn015)
-                {
-                         //qDebug() <<  Q_FUNC_INFO << " -- updateTo015 returned TRUE - I am in 0.015: " << QString::number(latestReaded) ;
-                }
-                else
-                {
-                        //qDebug() <<  Q_FUNC_INFO << " -- updateTo015 returned FALSE - I am NOT in 0.015: " << QString::number(latestReaded) ;
-                    ErrorUpdating = false;
-                }
-            }
-            if (ErrorUpdating)
-            {
-                    //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-               // emit debugLog(Q_FUNC_INFO, "1", 7);
-                return false;
-            }
-        }
-
-        // Now I am in the previous version and I can update the DB.
-
-        if (!recreateSatelliteData())
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Sats update NOK " ;
-           // emit debugLog(Q_FUNC_INFO, "2", 7);
-            return false;
-        }
-        if (updateDBVersion(softVersion, "0.016"))
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- We are in 016! " ;
-        }
-        else
-        {
-               //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 016! " ;
-           // emit debugLog(Q_FUNC_INFO, "3", 7);
-            return false;
-        }
-           //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-        return true;
-}
-
-bool DataBase::updateTo017()
-{
-    // Updates the DB to 0.017:
-    // Updates the Satellite DB
-
-    //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn016 = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-    //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.017f)
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- I am in 017" ;
-        return true;
-    }
-    else
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.017 I am in: " << getDBVersion() ;
-        while (!IAmIn016 && !ErrorUpdating)
-        {
-            //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 016: !" ;
-            IAmIn016 = updateTo016();
-            if (IAmIn016)
-            {
-                //qDebug() <<  Q_FUNC_INFO << " -- updateTo016 returned TRUE - I am in 0.016: " << QString::number(latestReaded) ;
-            }
-            else
-            {
-                //qDebug() <<  Q_FUNC_INFO << " -- updateTo016 returned FALSE - I am NOT in 0.016: " << QString::number(latestReaded) ;
-                ErrorUpdating = false;
-            }
-        }
-        if (ErrorUpdating)
-        {
-            //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-        // Query to remove the "/" from a Date: update log set qso_date = replace(qso_date, '/', '')
-        // Query to remove the ":" from the Time: update log set time_on = replace(time_on, ':', '')
-        // Query to join columns:
-        //  update log set qso_date = replace((SELECT qso_date from log)||'-'||time_on, '', '')
-    /*
-    PROCEDURE: Move to SQLITE - datetime type: // 2020-01-01 10:12:01
-    // Query to remove the "/" from a Date: update log set qso_date = replace(qso_date, '/', '-')
-    // Join: SELECT qso_date || ' ' || time_on from log
-    UPDATE logtemp SET qso_date = (SELECT qso_date || ' ' || time_on FROM log)
-    */
-
-    // Modify the qso_date with the time_on data with the right format
-    QString stringQuery;
-
-    stringQuery = "UPDATE log set qso_date = replace(qso_date ||' '||time_on, '/', '-')";
-    bool sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "2", 7);*/return false;}
-
-    stringQuery = "UPDATE log set qso_date_off = replace(qso_date_off, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "3", 7);*/return false;}
-
-    stringQuery = "UPDATE log set qslsdate = replace(qslsdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "4", 7);*/return false;}
-
-    stringQuery = "UPDATE log set qslrdate = replace(qslrdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "5", 7);*/return false;}
-
-    stringQuery = "UPDATE log set lotw_qslsdate = replace(lotw_qslsdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "6", 7);*/return false;}
-
-    stringQuery = "UPDATE log set lotw_qslrdate = replace(lotw_qslrdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "7", 7);*/return false;}
-
-    stringQuery = "UPDATE log set eqsl_qslrdate = replace(eqsl_qslrdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "8", 7);*/return false;}
-
-    stringQuery = "UPDATE log set eqsl_qslsdate = replace(eqsl_qslsdate, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "9", 7);*/return false;}
-
-    stringQuery = "UPDATE log set hrdlog_qso_upload_date = replace(hrdlog_qso_upload_date, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "10", 7);*/return false;}
-
-    stringQuery = "UPDATE log set hrdlog_qso_upload_date = replace(hrdlog_qso_upload_date, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "11", 7);*/return false;}
-
-    stringQuery = "UPDATE log set clublog_qso_upload_date = replace(clublog_qso_upload_date, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "12", 7);*/return false;}
-
-    stringQuery = "UPDATE log set qrzcom_qso_upload_date = replace(qrzcom_qso_upload_date, '/', '-')";
-    sqlOK = execQuery(Q_FUNC_INFO, stringQuery);
-    if (!sqlOK)
-    {/*emit debugLog(Q_FUNC_INFO, "13", 7);*/return false;}
-    if (!recreateTableLog())
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- Failed to recreate Table Log " ;
-       // emit debugLog(Q_FUNC_INFO, "14", 7);
-        return false;
-    }
-    //qDebug() <<  Q_FUNC_INFO << " -- Recreated Table Log " ;
-
-    // REMOVE THE FOLLOWING LINE ONCE THIS FUNCTION HAS BEEN UPDATED
-    //return false;
-
-    // If everything went OK, we update the DB number.
-    if (updateDBVersion(softVersion, "0.017"))
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- We are in 017! " ;
-    }
-    else
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 017! " ;
-       // emit debugLog(Q_FUNC_INFO, "15", 7);
-        return false;
-    }
-    //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo018()
-{
-    // Updates the DB to 0.018:
-    // Adds the Subdivisions
-
-    //qDebug() <<  Q_FUNC_INFO << " -latestRead: " << getDBVersion() ;
-    bool IAmIn017 = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-    //qDebug() <<  Q_FUNC_INFO << " -Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.018f)
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- I am in 018" ;
-        return true;
-    }
-    else
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- I am not in 0.018 I am in: " << getDBVersion() ;
-        while (!IAmIn017 && !ErrorUpdating)
-        {
-            //qDebug() <<  Q_FUNC_INFO << " -- Check if I am in 017: !" ;
-            IAmIn017 = updateTo017();
-            if (IAmIn017)
-            {
-                //qDebug() <<  Q_FUNC_INFO << " -- updateTo017 returned TRUE - I am in 0.017: " << QString::number(latestReaded) ;
-            }
-            else
-            {
-                //qDebug() <<  Q_FUNC_INFO << " -- updateTo017 returned FALSE - I am NOT in 0.017: " << QString::number(latestReaded) ;
-                ErrorUpdating = false;
-            }
-        }
-        if (ErrorUpdating)
-        {
-            //qDebug() <<  Q_FUNC_INFO << " -- I Could not update to: " << QString::number(dbVersion) ;
-           // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-    //if (recreateTablePrimarySubdivisions())
-    //    return false;
-    if (!createTablePrimarySubdivisions(true))
-        return false;
-    DB_ADIF_Primary_Subdvisions_data primarySubDivisions(Q_FUNC_INFO);
-    if (!primarySubDivisions.addData())
-        return false;
-    // REMOVE THE FOLLOWING LINE ONCE THIS FUNCTION HAS BEEN UPDATED
-    //return false;
-
-    // If everything went OK, we update the DB number.
-    if (updateDBVersion(softVersion, "0.018"))
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- We are in 018! " ;
-    }
-    else
-    {
-        //qDebug() <<  Q_FUNC_INFO << " -- Failed to go to 018! " ;
-       // emit debugLog(Q_FUNC_INFO, "15", 7);
-        return false;
-    }
-    //qDebug() <<  Q_FUNC_INFO << " -UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo019()
-{// Adds FTS4 and FST4W modes
- // Adds RS-44 sat
-    //qDebug() << Q_FUNC_INFO << " "  << getDBVersion() ;
-    bool IAmIn018 = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-   //qDebug() << Q_FUNC_INFO << " : Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.019f)
-    {
-       //qDebug() << Q_FUNC_INFO << " : - I am in 019" ;
-        return true;
-    }
-    else
-    {
-        while (!IAmIn018 && !ErrorUpdating)
-        {
-            IAmIn018 = updateTo018();
-            if (!IAmIn018)
-            {
-                ErrorUpdating = false;
-            }
-        }
-        if (ErrorUpdating)
-        {
-             // emit debugLog(Q_FUNC_INFO, "1", 7);
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-
-    if (updateTheModeTableAndSyncLog() && recreateSatelliteData())
-    {
-          //qDebug() << Q_FUNC_INFO << " : - updateTheModeTableAndSyncLog OK" ;
-    }
-    else
-    {
-         //qDebug() << Q_FUNC_INFO << " : UPDATED NOK!(9)" ;
-        return false;
-    }
-
-
-    if (updateDBVersion(softVersion, "0.019"))
-    {
-          //qDebug() << Q_FUNC_INFO << " : - We are in 019! " ;
-    }
-    else
-    {
-       //qDebug() << Q_FUNC_INFO << " : - Failed to go to 018! " ;
-       // emit debugLog(Q_FUNC_INFO, "2", 7);
-        return false;
-    }
-
-   //qDebug() << Q_FUNC_INFO << " : UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo022()
-{// Adds Q65 mode
-    //qDebug() << Q_FUNC_INFO << " "  << getDBVersion() ;
-    bool IamInPreviousVersion = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-   //qDebug() << Q_FUNC_INFO << " : Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.022f)
-    {
-       //qDebug() << Q_FUNC_INFO << " : - I am in 022" ;
-        return true;
-    }
-    while (!IamInPreviousVersion && !ErrorUpdating)
-    {
-        IamInPreviousVersion = updateTo021();
-        if (!IamInPreviousVersion)
-        {
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!updateTheModeTableAndSyncLog() )
-    {
-        //qDebug() << Q_FUNC_INFO << " : - updateTheModeTableAndSyncLog OK" ;
-        return false;
-    }
-
-    if (!updateDBVersion(softVersion, QString::number(0.022)))
-    {
-        //qDebug() << Q_FUNC_INFO << " : - Failed to go to the previous version! " ;
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " : - We are in the updated version! " ;
-    //qDebug() << Q_FUNC_INFO << " : UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo021()
-{// Adds 5M & 8M bands
-     //qDebug() << Q_FUNC_INFO << " "  << getDBVersion() ;
-     bool IamInPreviousVersion = false;
-     bool ErrorUpdating = false;
-     latestReaded = getDBVersion();
-    //qDebug() << Q_FUNC_INFO << " : Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-     if (latestReaded >= 0.021f)
-     {
-        //qDebug() << Q_FUNC_INFO << " : - I am in 019" ;
-         return true;
-     }
-     while (!IamInPreviousVersion && !ErrorUpdating)
-     {
-         IamInPreviousVersion = updateTo019();
-         if (!IamInPreviousVersion)
-         {
-             return false;
-         }
-     }
-
-     // Now I am in the previous version and I can update the DB.
-
-     if (!recreateTableBand ())
-     {
-         //qDebug() << Q_FUNC_INFO << " : - updateTheModeTableAndSyncLog OK" ;
-         return false;
-     }
-
-     if (!updateDBVersion(softVersion, QString::number(0.021)))
-     {
-         //qDebug() << Q_FUNC_INFO << " : - Failed to go to the previous version! " ;
-         return false;
-     }
-     //qDebug() << Q_FUNC_INFO << " : - We are in the updated version! " ;
-     //qDebug() << Q_FUNC_INFO << " : UPDATED OK!" ;
-     return true;
-}
-
-bool DataBase::updateTo023()
-{// Recreates the table band
-    //qDebug() << Q_FUNC_INFO << " "  << getDBVersion() ;
-    bool IamInPreviousVersion = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-   //qDebug() << Q_FUNC_INFO << " : Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.023f)
-    {
-        //qDebug() << Q_FUNC_INFO << " : - I am in 023" ;
-        return true;
-    }
-    while (!IamInPreviousVersion && !ErrorUpdating)
-    {
-        IamInPreviousVersion = updateTo022();
-        if (!IamInPreviousVersion)
-        {
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!recreateTableBand())
-    {
-        //qDebug() << Q_FUNC_INFO << " : - updateTheModeTableAndSyncLog OK" ;
-        return false;
-    }
-
-    if (!updateDBVersion(softVersion, QString::number(0.023)))
-    {
-        //qDebug() << Q_FUNC_INFO << " : - Failed to go to the previous version! " ;
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " : - We are in the updated version! " ;
-    //qDebug() << Q_FUNC_INFO << " : UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo024()
-{// Recreates the table band
-   //qDebug() << Q_FUNC_INFO << " " << getDBVersion() ;
-    bool IamInPreviousVersion = false;
-    bool ErrorUpdating = false;
-    latestReaded = getDBVersion();
-    //qDebug() << Q_FUNC_INFO << " : Checking (latestRead/dbVersion):" << getDBVersion() << "/" << QString::number(dbVersion) ;
-    if (latestReaded >= 0.024f)
-    {
-        //qDebug() << Q_FUNC_INFO << " : - I am in 024" ;
-        return true;
-    }
-    while (!IamInPreviousVersion && !ErrorUpdating)
-    {
-        IamInPreviousVersion = updateTo023();
-        if (!IamInPreviousVersion)
-        {
-            //qDebug() << Q_FUNC_INFO << " : Update to previous version failed";
-            return false;
-        }
-    }
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!updateTheEntityTableISONames())
-    {
-        //qDebug() << Q_FUNC_INFO << " : Update of entityTableIsonames failed";
-        return false;
-    }
-
-
-    if (updateDBVersion(softVersion, QString::number(dbVersion)))
-    {
-        //qDebug() << Q_FUNC_INFO << " : - Failed to go to the previous version! " ;
-        return false;
-    }
-    //qDebug() << Q_FUNC_INFO << " : - We are in the updated version! " ;
-    //qDebug() << Q_FUNC_INFO << " : UPDATED OK!" ;
-    return true;
-}
-
-bool DataBase::updateTo025()
-{
-    // Updates the DB to 0.025:
-    // Adds the mods on ADIF 3.1.3
-
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.025f)
-    {
-          //qDebug() << Q_FUNC_INFO << " - I am in 023" ;
-        return true;
-    }
-
-    if (!updateTo014())
-        return false;
-
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!updateTheModeTableAndSyncLog())
-        return false;
-
-    if (!recreatePropModes ())
-        return false;
-
-    return updateDBVersion(softVersion, "0.025");
-}
-
-bool DataBase::updateTo026()
-{
-    // Updates the DB to 0.026:
-    // Recreates entity table to make UTC a real value
-    // Adds many Modes & Submodes from ADIF 3.1.4
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.026f)
-    {
-        //qDebug() << Q_FUNC_INFO << " - I am in 026" ;
-        return true;
-    }
-    //qDebug() << Q_FUNC_INFO << " - 10" ;
-    if (!updateTo025())
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - 20" ;
-    if (!recreateTableEntity())
-        return false;
-
-    //qDebug() << Q_FUNC_INFO << " - 30" ;
-    if (!updateTheModeTableAndSyncLog())
-        return false;
-    //qDebug() << Q_FUNC_INFO << " - 40" ;
-    if (!updateTableLog(7))
-        return false;
-    if (!recreateTablePrimarySubdivisions())
-        return false;
-    //qDebug() << Q_FUNC_INFO << " - 50" ;
-    return updateDBVersion(softVersion, "0.026");
-}
-
-bool DataBase::updateTo027()
-{
-    // Updates the DB to 0.027:
-    // Recreates entity log to adjust the type for several numeral
-   //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.027f)
-    {
-       //qDebug() << Q_FUNC_INFO << " - I am in 027" ;
-        return true;
-    }
-   //qDebug() << Q_FUNC_INFO << " - 10" ;
-    if (!updateTo026())
-        return false;
-   //qDebug() << Q_FUNC_INFO << " - 20" ;
-    // Start executing the code to update to this version
-    if (!recreateTableLog())
-    {
-       //qDebug() << Q_FUNC_INFO << " - 21" ;
-        return false;
-    }
-   //qDebug() << Q_FUNC_INFO << " - 30" ;
-    if (isTheTableExisting("qso_complete_enumeration"))
-    {
-       //qDebug() << Q_FUNC_INFO << " - 31" ;
-        if (!execQuery(Q_FUNC_INFO, "DROP TABLE qso_complete_enumeration"))
-            return false;
-    }
-    if (!execQuery(Q_FUNC_INFO, "DROP TABLE IF exists clublog_status"))
-            return false;
-    if (!execQuery(Q_FUNC_INFO, "DROP TABLE IF exists qsl_sent_status"))
-            return false;
-
-
-    // Modify the DB version
-   //qDebug() << Q_FUNC_INFO << " - 50" ;
-    return updateDBVersion(softVersion, "0.027");
-}
-
-bool DataBase::updateTo028()
-{
-    // Updates the DB to 0.028:
-    // Adds the FT2 submode
-
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.028f)
-    {
-        //qDebug() << Q_FUNC_INFO << " - I am in 023" ;
-        return true;
-    }
-
-    if (!updateTo027())
-        return false;
-
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!updateTheModeTableAndSyncLog())
-        return false;
-
-    return updateDBVersion(softVersion, "0.028");
-}
-
-bool DataBase::updateTo029()
-{
-    // Updates the DB to 0.029:
-    // log.submode was declared but never written, so the submode of every QSO was lost.
-    // Fill it in for the existing QSOs pointing it to the mode row already referenced by
-    // log.modeid. In DBs coming from old KLog versions, modeid may point to a real submode
-    // row (USB, C4FM...) and this recovers that information; in newer ones modeid points to
-    // the parent mode and submode simply becomes equal to the mode, which is all that was
-    // ever stored for those QSOs.
-    // log.submode is declared VARCHAR but holds mode ids, as its foreign key already stated;
-    // SQLite applies numeric affinity when comparing it against mode.id, so the joins work.
-
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.029f)
-    {
-        //qDebug() << Q_FUNC_INFO << " - I am in 029" ;
-        return true;
-    }
-
-    if (!updateTo028())
-        return false;
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!execQuery(Q_FUNC_INFO, "UPDATE log SET submode = modeid "
-                                "WHERE submode IS NULL OR TRIM(submode) = '' OR submode = '0'"))
-        return false;
-
-    return updateDBVersion(softVersion, "0.029");
-}
-
-bool DataBase::updateTo030()
-{
-    // Updates the DB to 0.030:
-    // Adds the OFDM mode (RIBBIT_PIX, RIBBIT_SMS submodes) and the FREEDATA submode
-    // of DYNAMIC, both new in ADIF 3.1.7.
-
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.030f)
-    {
-        //qDebug() << Q_FUNC_INFO << " - I am in 030" ;
-        return true;
-    }
-
-    if (!updateTo029())
-        return false;
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!updateTheModeTableAndSyncLog())
-        return false;
-
-    return updateDBVersion(softVersion, "0.030");
-}
-
-bool DataBase::updateTo031()
-{
-    // Updates the DB to 0.031:
-    // log's UNIQUE constraint was keyed on modeid (the ADIF parent mode, e.g. MFSK)
-    // instead of submode (the specific submode worked, e.g. FT4). Since modeid is
-    // shared by every submode of the same ADIF family, two genuinely different QSOs
-    // (same call/band/timestamp/log, different submode) could collide on INSERT and
-    // the second one would be silently dropped as an "expected duplicate".
-    // Recreating the table picks up the fixed constraint from createTableLog(), which
-    // also now indexes bandid/modeid/submode/lognumber -- those queries used to be full
-    // table scans -- so this same rebuild fixes both at once.
-    // Existing data cannot violate the new (finer-grained) constraint: any two rows
-    // that would collide on submode already shared the same modeid, so they could
-    // never have coexisted under the old constraint in the first place.
-    // See https://github.com/ea4k/klog/issues/1119
-    //
-    // Also switches qso_complete from a numeric code (1=Y, 2=N, 3=NIL, 4=?) to
-    // storing the ADIF value itself, matching Adif::isValidQSO_COMPLETE's Y/N/NIL/?
-    // domain directly instead of round-tripping through Adif::setQSO_COMPLETEToDB /
-    // getQSO_COMPLETEFromDB. createTableLog() now declares the column as VARCHAR(3),
-    // so recreateTableLog() copies the old numeric codes in as text ("1".."4"), which
-    // the UPDATE below then translates to the ADIF value.
-
-    //qDebug() << Q_FUNC_INFO << " latestRead: " << getDBVersion() ;
-
-    latestReaded = getDBVersion();
-    if (latestReaded >= 0.031f)
-    {
-        //qDebug() << Q_FUNC_INFO << " - I am in 031" ;
-        return true;
-    }
-
-    if (!updateTo030())
-        return false;
-
-    // Now I am in the previous version and I can update the DB.
-
-    if (!recreateTableLog())
-        return false;
-
-    if (!execQuery(Q_FUNC_INFO, "UPDATE log SET qso_complete = CASE qso_complete "
-                                "WHEN '2' THEN 'N' WHEN '3' THEN 'NIL' WHEN '4' THEN '?' ELSE 'Y' END"))
-        return false;
-
-    return updateDBVersion(softVersion, "0.031");
 }
 
 int DataBase::getNumberOfQsos(const int _logNumber)
@@ -4774,28 +1673,8 @@ int DataBase::getNumberOfQsos(const int _logNumber)
     return qsos;
 }
 
-int DataBase::getLastInsertedQSO()
-{
-    //qDebug() << Q_FUNC_INFO << " - Start";
-    QString stringQuery = QString("SELECT last_insert_rowid()");
 
-    QSqlQuery query;
-    bool sqlOK = query.exec(stringQuery);
-    int id = -1;
 
-    if (sqlOK)
-    {
-        query.next();
-        id = (query.value(0)).toInt();
-    }
-    else
-    {
-        queryErrorManagement(Q_FUNC_INFO, query.lastError().databaseText(), query.lastError().text(), query.lastQuery());
-    }
-    query.finish();
-    return id;
-    //qDebug() << Q_FUNC_INFO << " - END";
-}
 
 bool DataBase::beginTransaction()
 {

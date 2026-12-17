@@ -29,14 +29,14 @@
 #include <QSqlQuery>
 #include <QStringList>
 #include <QListWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 class SetupPageLogView : public QWidget
 {
     Q_OBJECT
 
 public:
-    SetupPageLogView(DataProxy_SQLite *dp, QWidget *parent=nullptr);
+    SetupPageLogView(DataProxy_DuckDB *dp, QWidget *parent=nullptr);
     ~SetupPageLogView();
     void init();
     // qString getFields();
@@ -56,7 +56,7 @@ private:
     QListWidget *fieldsListWidget;
     QStringList initialFields;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 };
 
 #endif // SETUPPAGELOGVIEW_H

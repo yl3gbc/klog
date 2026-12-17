@@ -255,7 +255,7 @@ TODO: HelpHelpDialog
 TODO: HelpAboutDialog
 
 TODO: setuppagelogs.cpp
-TODO: Remove references to DataBase from all classes except DataProxySQLite
+TODO: Remove references to DataBase from all classes except DataProxy_DuckDB
 
 TODO: DXCluster: Lines that are not a DX should not be in another color than default.
 TODO: Add a default DX Cluster server

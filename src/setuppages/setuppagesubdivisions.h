@@ -30,7 +30,7 @@
 #include <QtWidgets>
 #include <QtSql>
 #include <QSqlQuery>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../fileawardmanager.h"
 #include "../world.h"
 
@@ -39,7 +39,7 @@ class SetupPageSubdivisions : public QWidget {
     Q_OBJECT
 
 public:
-    SetupPageSubdivisions(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent=nullptr);
+    SetupPageSubdivisions(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent=nullptr);
     ~SetupPageSubdivisions();
     int getSelectedLog();
     void setSelectedLog(const int _i);
@@ -113,7 +113,7 @@ private:
     // qString stationCallsign, operators, comment, dateString;//, typeContest;
     //int contestCatMode, contestCatOperators, contestCatAssisted, contestCatPower, contestCatBands, contestBands;//, typeContestN;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     //Utilities *util;
     int selectedLog;
 

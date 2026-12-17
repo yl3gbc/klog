@@ -29,7 +29,7 @@
 // ownership of it: the constructor used to drop the parent altogether, so the
 // map (and with it the QML engine and its scene graph, by far the heaviest
 // object KLog builds) was never destroyed.
-MapWindowWidget::MapWindowWidget(DataProxy_SQLite *dp, QWidget *parent)
+MapWindowWidget::MapWindowWidget(DataProxy_DuckDB *dp, QWidget *parent)
     : QWidget(parent, Qt::Window)
 {
     //qDebug() << Q_FUNC_INFO;

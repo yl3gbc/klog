@@ -31,7 +31,7 @@
 #include <QString>
 #include <QSet>
 #include <QVariant>
-#include "../../dataproxy_sqlite.h"
+#include "../../dataproxy_duckdb.h"
 
 /**
  * @brief QObject-based provider exposed to QML for locator hover tooltip data.
@@ -47,7 +47,7 @@ class LocatorInfoProvider : public QObject
 public:
     explicit LocatorInfoProvider(QObject *parent = nullptr);
 
-    void setDataProxy(DataProxy_SQLite *dp);
+    void setDataProxy(DataProxy_DuckDB *dp);
 
     /** Update the active filter; used when showFiltered() rebuilds the map. */
     void setFilter(const QString &band, const QString &mode,
@@ -79,7 +79,7 @@ public:
     Q_INVOKABLE QVariantList getQSOsForLocator(const QString &locator) const;
 
 private:
-    DataProxy_SQLite *dataProxy = nullptr;
+    DataProxy_DuckDB *dataProxy = nullptr;
     QSet<QString>    visibleLocators;
     QString          currentBand;
     QString          currentMode;

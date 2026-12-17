@@ -39,7 +39,7 @@
 
 #include <QtTest>
 #include "../../src/awards.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/dxcluster/clublogmostwanted.h"
 #include "../../src/dxcluster/dxassistantengine.h"
 #include "../../src/dxcluster/dxspot.h"
@@ -96,12 +96,12 @@ private:
     DXSpot makeSpot(int dxcc, int bandId, const QString &continent) const;
     void seed(int dxcc, int bandId, int modeId, QSOStatus status);
 
-    DataProxy_SQLite  *dataProxy  = nullptr;
+    DataProxy_DuckDB  *dataProxy  = nullptr;
     World             *world      = nullptr;
     Awards            *awards     = nullptr;
     ClubLogMostWanted *mostWanted = nullptr;
     DXAssistantEngine *engine     = nullptr;
-    const QString testDbPath = QDir::temp().filePath("klog_tst_dxassistantengine.db");
+    const QString testDbPath = QDir::temp().filePath("klog_tst_dxassistantengine.duckdb");
 };
 
 void tst_DXAssistantEngine::initTestCase()
@@ -111,7 +111,7 @@ void tst_DXAssistantEngine::initTestCase()
         QFile::remove(testDbPath);
 
     // Use a dedicated temp DB — never touches the real user database
-    dataProxy  = new DataProxy_SQLite(Q_FUNC_INFO, "1.5", testDbPath);
+    dataProxy  = new DataProxy_DuckDB(Q_FUNC_INFO, "1.5", testDbPath);
     world      = new World(dataProxy, Q_FUNC_INFO);
     awards     = new Awards(dataProxy, world, nullptr);
     mostWanted = new ClubLogMostWanted;

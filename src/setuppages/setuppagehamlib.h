@@ -32,7 +32,7 @@
 #include <QSerialPortInfo>
 #include <QShowEvent>
 #include "../hamlibclass.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "hamlibserialconfigwidget.h"
 #include "hamlibnetworkconfigwidget.h"
 #include <hamlib/rig.h>
@@ -42,7 +42,7 @@ class SetupPageHamLib : public QWidget
     Q_OBJECT
 
 public:
-    explicit SetupPageHamLib(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit SetupPageHamLib(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     // qString getData();
     bool setRigType(const QString &_radio);
     //void setPollingInterval(const int _msecs);

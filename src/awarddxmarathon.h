@@ -26,13 +26,13 @@
  *                                                                           *
  *****************************************************************************/
 
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 
 
 class DXMarathon
 {
 public:
-    DXMarathon(DataProxy_SQLite *dp);
+    DXMarathon(DataProxy_DuckDB *dp);
 
     int getDXMarathonQSO(const int _year, const int _logNumber);
     int getDXMarathonDXCC(const int _year, const int _logNumber);
@@ -41,7 +41,7 @@ public:
     bool neededForDXMarathon(const int _dxcc, const int _cq, const int _year, const int _logNumber);
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 };
 
 #endif // AWARDDXMARATHON_H

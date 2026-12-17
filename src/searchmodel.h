@@ -31,7 +31,7 @@
 #include <QSqlRecord>
 #include <QSqlError>
 #include "awards.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 
 
 class SearchModel : public QSqlRelationalTableModel
@@ -57,7 +57,7 @@ private:
     // qSqlRelationalTableModel *SearchModel;
     QVariant data(const QModelIndex &index, int role) const;
     Awards *award;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     bool stationCallsignInHeader;
     bool includeModeForNeeded;
     int dxcc, bandid, modeid, logn;

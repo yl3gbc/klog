@@ -341,179 +341,179 @@ msgctxt "DXClusterWidget|"
 msgid "Send"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:74
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:74
+msgctxt "DataProxy_DuckDB|"
 msgid "Software version in DB is null"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:74
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:74
+msgctxt "DataProxy_DuckDB|"
 msgid "No query failed"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3027
+#: ../dataproxy_duckdb.cpp:3027
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Aircraft Scatter"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3031
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3031
+msgctxt "DataProxy_DuckDB|"
 msgid "Aurora"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3035
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3035
+msgctxt "DataProxy_DuckDB|"
 msgid "Aurora-E"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3039
+#: ../dataproxy_duckdb.cpp:3039
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Back scatter"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3043
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3043
+msgctxt "DataProxy_DuckDB|"
 msgid "Earth-Moon-Earth"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3047
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3047
+msgctxt "DataProxy_DuckDB|"
 msgid "Sporadic E"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3051
+#: ../dataproxy_duckdb.cpp:3051
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Field Aligned Irregularities"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3055
+#: ../dataproxy_duckdb.cpp:3055
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "F2 Reflection"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3059
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3059
+msgctxt "DataProxy_DuckDB|"
 msgid "Internet-assisted"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3063
+#: ../dataproxy_duckdb.cpp:3063
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Ionoscatter"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3067
+#: ../dataproxy_duckdb.cpp:3067
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Meteor scatter"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3071
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3071
+msgctxt "DataProxy_DuckDB|"
 msgid "Terrestrial or atmospheric repeater or transponder"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3075
+#: ../dataproxy_duckdb.cpp:3075
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Rain scatter"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3079
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3079
+msgctxt "DataProxy_DuckDB|"
 msgid "Satellite"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3083
+#: ../dataproxy_duckdb.cpp:3083
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Trans-equatorial"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3087
+#: ../dataproxy_duckdb.cpp:3087
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Tropospheric ducting"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3639 ../dataproxy_sqlite.cpp:3706
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3639 ../dataproxy_duckdb.cpp:3706
+msgctxt "DataProxy_DuckDB|"
 msgid "Yes"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3643 ../dataproxy_sqlite.cpp:3710
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3643 ../dataproxy_duckdb.cpp:3710
+msgctxt "DataProxy_DuckDB|"
 msgid "No"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3647 ../dataproxy_sqlite.cpp:3714
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3647 ../dataproxy_duckdb.cpp:3714
+msgctxt "DataProxy_DuckDB|"
 msgid "Requested"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3651 ../dataproxy_sqlite.cpp:3722
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3651 ../dataproxy_duckdb.cpp:3722
+msgctxt "DataProxy_DuckDB|"
 msgid "Ignore/Invalid"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3655
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3655
+msgctxt "DataProxy_DuckDB|"
 msgid "Validated"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3718
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3718
+msgctxt "DataProxy_DuckDB|"
 msgid "Queued"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3770
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3770
+msgctxt "DataProxy_DuckDB|"
 msgid "Uploaded"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3774
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3774
+msgctxt "DataProxy_DuckDB|"
 msgid "Do not upload"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3778
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3778
+msgctxt "DataProxy_DuckDB|"
 msgid "Modified"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3828
+#: ../dataproxy_duckdb.cpp:3828
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Bureau"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3832
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3832
+msgctxt "DataProxy_DuckDB|"
 msgid "Direct"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3836
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:3836
+msgctxt "DataProxy_DuckDB|"
 msgid "Electronic"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:3840
+#: ../dataproxy_duckdb.cpp:3840
 msgctxt ""
-"DataProxy_SQLite|Common term in hamradio, do not translate if not sure"
+"DataProxy_DuckDB|Common term in hamradio, do not translate if not sure"
 msgid "Manager"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:4862
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:4862
+msgctxt "DataProxy_DuckDB|"
 msgid "KLog DXCC"
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:4863
-msgctxt "DataProxy_SQLite|"
+#: ../dataproxy_duckdb.cpp:4863
+msgctxt "DataProxy_DuckDB|"
 msgid "All QSOs have been updated with a DXCC and the Continent."
 msgstr ""
 
@@ -2783,13 +2783,13 @@ msgstr ""
 
 #: ../database.cpp:3572 ../database.cpp:3757 ../database.cpp:3954
 #: ../database.cpp:4155 ../database.cpp:7199 ../database.cpp:7422
-#: ../dataproxy_sqlite.cpp:4801
+#: ../dataproxy_duckdb.cpp:4801
 msgctxt "QObject|"
 msgid "Abort updating"
 msgstr ""
 
 #: ../database.cpp:3593 ../database.cpp:3776 ../database.cpp:7291
-#: ../database.cpp:7514 ../dataproxy_sqlite.cpp:4844
+#: ../database.cpp:7514 ../dataproxy_duckdb.cpp:4844
 msgctxt "QObject|"
 msgid "QSO: "
 msgstr ""
@@ -2845,7 +2845,7 @@ msgctxt "QObject|"
 msgid "Updating WAZ Award information..."
 msgstr ""
 
-#: ../dataproxy_sqlite.cpp:4801 ../dataproxy_sqlite.cpp:4844
+#: ../dataproxy_duckdb.cpp:4801 ../dataproxy_duckdb.cpp:4844
 msgctxt "QObject|"
 msgid "Updating DXCC and Continent information..."
 msgstr ""
@@ -4157,7 +4157,7 @@ msgstr ""
 
 #: ../setuppagemisc.cpp:129
 msgctxt "SetupPageMisc|"
-msgid "This is the directory where the database (logbook.dat) will be saved."
+msgid "This is the directory where the database (logbook.duckdb) will be saved."
 msgstr ""
 
 #: ../setuppagemisc.cpp:130
@@ -4187,13 +4187,13 @@ msgstr ""
 
 #: ../setuppagemisc.cpp:633
 msgctxt "SetupPageMisc|"
-msgid "This is the directory where DB (logbook.dat) will be saved."
+msgid "This is the directory where DB (logbook.duckdb) will be saved."
 msgstr ""
 
 #: ../setuppagemisc.cpp:639
 msgctxt "SetupPageMisc|"
 msgid ""
-"Please specify an existing directory where the database (logbook.dat) will "
+"Please specify an existing directory where the database (logbook.duckdb) will "
 "be saved."
 msgstr ""
 

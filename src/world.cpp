@@ -26,6 +26,7 @@
 
 #include "world.h"
 #include "callsign.h"
+#include "database/duckdbdriver.h"
 /*
  QHash<QString, int> worldPrefixes;
 To insert a (key, value) pair into the hash, you can use operator[]():
@@ -34,7 +35,7 @@ To insert a (key, value) pair into the hash, you can use operator[]():
  hash["EA8"] = 132;
 
 */
-World::World(DataProxy_SQLite *dp, const QString &_parentFunction)
+World::World(DataProxy_DuckDB *dp, const QString &_parentFunction)
 {
     Q_UNUSED(_parentFunction);
    //qDebug() << Q_FUNC_INFO << " - Start from: " << _parentFunction;
@@ -547,10 +548,9 @@ bool World::addPrefix(const QString &_pref, const int _dxcc, const int _cqz, con
          //qDebug() << Q_FUNC_INFO << "  query: " <<  query.lastQuery();
         return true;
     }
-    else if ((query.lastError().nativeErrorCode()).toInt() == 2067)
-    //else if (query.lastError().text() == QString::number(19))
+    else if (DuckDBDriver::isConstraintViolation(query.lastError()))
     {
-        //#pragma "ERROR code 19 should be 2067 to indicate duplicate"
+        // The prefix is already there: nothing to add.
          //qDebug() << Q_FUNC_INFO << "  :Prefix data NOT added: error19:  " <<  _pref ;
     }
     else
@@ -816,10 +816,8 @@ bool World::insertSpecialEntities()
         // 3. Attempt insertion and check for errors
         if (!query.exec())
         {
-            // Check for the SQLite specific error code (or text) for a unique constraint violation.
-            // SQLite error code 19 is 'SQLITE_CONSTRAINT'.
-            const QString dbError = query.lastError().databaseText();
-            const bool isConstraintViolation = dbError.contains("UNIQUE constraint failed", Qt::CaseInsensitive);
+            // A UNIQUE constraint violation means the prefix is already there.
+            const bool isConstraintViolation = DuckDBDriver::isConstraintViolation(query.lastError());
 
             if (isConstraintViolation)
             {
@@ -900,9 +898,9 @@ void World::emitQueryError(const QSqlQuery &query) const
 
 
 int World::getHowManyEmptyDXCCorCont()
-{   // Refactored from DataProxy_SQLite::fillEmptyDXCCInTheLog()
+{   // Refactored from DataProxy_DuckDB::fillEmptyDXCCInTheLog()
     QSqlQuery query;
-    QString queryString = QString("SELECT COUNT (id) FROM log WHERE dxcc IS NULL OR dxcc<'1' OR cont IS NULL");
+    QString queryString = QString("SELECT COUNT (id) FROM log WHERE dxcc IS NULL OR dxcc<1 OR cont IS NULL");
     bool sqlOK = query.exec(queryString);
     int qsos = -1;
     if (sqlOK)
@@ -1003,7 +1001,7 @@ bool World::fillEmptyDXCCInTheLog()
 }
 
 bool World::updateDXCCAndContinent(const int _id, const int _dxcc, const QString &_cont)
-{   // Refactored from DataProxy_SQLite::fillEmptyDXCCInTheLog()
+{   // Refactored from DataProxy_DuckDB::fillEmptyDXCCInTheLog()
     QString queryString = QString("UPDATE log SET dxcc = :dxcc', cont = :cont WHERE id = :id");
     QSqlQuery query;
     query.prepare(queryString);

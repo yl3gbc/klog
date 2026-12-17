@@ -42,7 +42,7 @@
 #include "world.h"
 #include "awards.h"
 #include "database/database.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "utilities.h"
 #include "qso.h"
 
@@ -71,10 +71,10 @@ class FileManager : public QWidget
     friend class tst_FileManager;
 
 public:
-    FileManager(DataProxy_SQLite *dp, World *injectedWorld);
-    //FileManager(DataProxy_SQLite *dp, const QString &_klogDir);
-    //FileManager(DataProxy_SQLite *dp, const QString &_klogDir);
-    //FileManager(DataProxy_SQLite *dp, const QString &_softVersion);
+    FileManager(DataProxy_DuckDB *dp, World *injectedWorld);
+    //FileManager(DataProxy_DuckDB *dp, const QString &_klogDir);
+    //FileManager(DataProxy_DuckDB *dp, const QString &_klogDir);
+    //FileManager(DataProxy_DuckDB *dp, const QString &_softVersion);
     ~FileManager();
 
     // Value returned by adifReadLog when the user aborts the import from the
@@ -148,7 +148,7 @@ private:
     void writeADIFHeader(QTextStream &out, const ExportMode _em, const int _numberOfQsos);
 
 
-    DataProxy_SQLite *dataProxy;//, *dataProxyPrepared;
+    DataProxy_DuckDB *dataProxy;//, *dataProxyPrepared;
     Utilities *util;
     World *world;
     Awards *awards;

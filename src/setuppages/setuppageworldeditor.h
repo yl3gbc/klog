@@ -32,7 +32,7 @@
 #include <QtSql>
 #include <QDialog>
 #include "../world.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../setuppages/setupentitydialog.h"
 #include "../utilities.h"
 
@@ -74,7 +74,7 @@ class SetupPageWorldEditor : public QWidget {
     Q_OBJECT
 
 public:
-    SetupPageWorldEditor(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent=nullptr);
+    SetupPageWorldEditor(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent=nullptr);
     ~SetupPageWorldEditor();
 
 protected:
@@ -94,7 +94,7 @@ private slots:
 private:
     World *world;
     Utilities *util;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     bool m_populated = false;
     void ensurePopulated();

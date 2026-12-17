@@ -19,8 +19,10 @@ file(GLOB TEST_HEADERS "*.h")
 add_executable(tst_mainwindowinputqso
     ${TEST_SOURCES}
     ../../src/inputwidgets/mainwindowinputqso.cpp    
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/datacache.cpp
     ../../src/database/queryexecutor.cpp
     ../../src/database/db_adif_primary_subdvisions_data.cpp
@@ -33,8 +35,10 @@ add_executable(tst_mainwindowinputqso
 
     ${TEST_HEADERS}
     ../../src/inputwidgets/mainwindowinputqso.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/database/database.h
+    ../../src/database/duckdbdriver.h
+    ../../src/profilemanager.h
     ../../src/database/datacache.h
     ../../src/database/queryexecutor.h
     ../../src/database/db_adif_primary_subdvisions_data.h
@@ -51,6 +55,7 @@ set(CMAKE_AUTOMOC ON)
 
 # Link with Qt6 Core and Test
 target_link_libraries(tst_mainwindowinputqso
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Concurrent
     Qt6::Test

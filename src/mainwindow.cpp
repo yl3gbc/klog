@@ -61,7 +61,7 @@
 #include <QFileInfo>
 
 
-MainWindow::MainWindow(DataProxy_SQLite *dp, World *injectedWorld):
+MainWindow::MainWindow(DataProxy_DuckDB *dp, World *injectedWorld):
    // dataProxy(Q_FUNC_INFO, tversion),
     awards(dp, injectedWorld, Q_FUNC_INFO)     // Pass Awards instance to DXCCStatusWidget
 {
@@ -788,7 +788,7 @@ void MainWindow::recommendBackupIfNeeded()
     QDateTime lastBackupDate;
     lastBackupDate = QDateTime();
     lastBackupDate = filemanager->getDateTimeOfLastBackup();
-      //qDebug() << Q_FUNC_INFO << " -  lastDate: " << util->getDateTimeSQLiteStringFromDateTime(lastBackupDate) << (QTime::currentTime()).toString(" HH:mm:ss")  ;
+      //qDebug() << Q_FUNC_INFO << " -  lastDate: " << util->getDateTimeDBStringFromDateTime(lastBackupDate) << (QTime::currentTime()).toString(" HH:mm:ss")  ;
     bool backupNeeded = false;
     QString msg;
     if (lastBackupDate == QDateTime())
@@ -1014,6 +1014,10 @@ void MainWindow::setMainWindowTitle()
     {
         msg = QString(tr("KLog-%1 - Logbook of %2 - Station Callsign: %3 - QSOs: %4" )).arg(pkgVersion, mainQRZ, stationCallsign).arg(numberOfQSOs);
     }
+    // KLogNG: show our own name in the window title. The strings above stay
+    // untouched so every existing translation keeps working.
+    if (msg.startsWith(QLatin1String("KLog-")))
+        msg.replace(0, 4, QLatin1String("KLogNG"));
     if (aux.length ()>0)
     {
         setWindowTitle(QString("%1 - %2").arg(msg, aux));
@@ -1029,7 +1033,7 @@ void MainWindow::createUI()
       //qDebug() << Q_FUNC_INFO << " - Start";
     logEvent(Q_FUNC_INFO, "Start", Devel);
     createStatusBar();
-    setWindowTitle(tr("KLog"));
+    setWindowTitle(QStringLiteral("KLogNG"));
     createUIDX();
     createActionsCommon();
     createMenusCommon();
@@ -2504,7 +2508,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
    //qDebug() << Q_FUNC_INFO << " saving needed" ;
         //qInfo() << "[KLOG-TIMING] closeEvent 02 - maybeSave:" << _closeT.restart() << "ms";
         // unMarkAllQSO() moved to init() at startup — no need to repeat on exit
-        // compressDB() (VACUUM) removed: SQLite doesn't need VACUUM on every exit
+        // compressDB() (CHECKPOINT) is not needed on every exit
         event->accept();
     }
     else
@@ -2984,7 +2988,7 @@ void MainWindow::slotToolLoTWMarkAllQueuedThisLog()
 {
       //qDebug() << Q_FUNC_INFO ;
     logEvent(Q_FUNC_INFO, "Start", Devel);
-    // qString tdate = util->getDateSQLiteStringFromDate(mainQSOEntryWidget->getDate());
+    // qString tdate = util->getDateDBStringFromDate(mainQSOEntryWidget->getDate());
 
     QMessageBox msgConfirm(this);
     msgConfirm.setIcon(QMessageBox::Question);
@@ -3055,7 +3059,7 @@ void MainWindow::slotToolLoTWMarkAllQueued()
 {
       //qDebug() << Q_FUNC_INFO  ;
     logEvent(Q_FUNC_INFO, "Start", Devel);
-    // qString tdate = util->getDateSQLiteStringFromDate(mainQSOEntryWidget->getDate());
+    // qString tdate = util->getDateDBStringFromDate(mainQSOEntryWidget->getDate());
 
     QMessageBox msgConfirm(this);
     msgConfirm.setIcon(QMessageBox::Question);
@@ -3264,7 +3268,7 @@ QString MainWindow::selectStationCallsign()
 void MainWindow::slotToolLoTWMarkAllYesThisLog()
 {
           //qDebug() << Q_FUNC_INFO ;
-        // qString tdate = util->getDateSQLiteStringFromDate(mainQSOEntryWidget->getDate());
+        // qString tdate = util->getDateDBStringFromDate(mainQSOEntryWidget->getDate());
         QMessageBox msgBox(this);
         msgBox.setWindowTitle(tr("KLog - LoTW"));
         logEvent(Q_FUNC_INFO, "Start", Devel);
@@ -3289,7 +3293,7 @@ void MainWindow::slotToolLoTWMarkAllYes()
 
     QString stationCallToUse = selectStationCallsign();
 
-    // qString tdate = util->getDateSQLiteStringFromDate(mainQSOEntryWidget->getDate());
+    // qString tdate = util->getDateDBStringFromDate(mainQSOEntryWidget->getDate());
     QMessageBox msgBox(this);
     msgBox.setWindowTitle(tr("KLog - LoTW"));
 
@@ -6958,7 +6962,7 @@ void MainWindow::slotQueryErrorManagement(QString functionFailed, QString errorC
                 msgBox.setInformativeText(tr("Please check the QSO information file and ensure it is properly added.") );
                 showDebug = false;
         }
-        else if (functionFailed == "virtual bool DataProxy_SQLite::addSatellite(QString, QString, QString, QString, QString)")
+        else if (functionFailed == "virtual bool DataProxy_DuckDB::addSatellite(QString, QString, QString, QString, QString)")
         {
             msgBox.setWindowTitle(tr("% - Duplicated satellite").arg(klogversion));
             msgBox.setText(tr("A duplicated satellite has been detected in the file and will not be imported."));

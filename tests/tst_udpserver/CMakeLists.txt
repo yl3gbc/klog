@@ -26,6 +26,8 @@ add_executable(tst_udpserver
     ../../src/adif.cpp
     ../../src/callsign.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/datacache.cpp
     ../../src/database/db_adif_primary_subdvisions_data.cpp
     ../../src/database/queryexecutor.cpp
@@ -46,6 +48,7 @@ add_executable(tst_udpserver
 )
 
 target_link_libraries(tst_udpserver
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Gui
     Qt6::Network

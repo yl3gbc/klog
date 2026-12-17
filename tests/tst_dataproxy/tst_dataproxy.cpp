@@ -26,7 +26,7 @@
  *****************************************************************************/
 
 #include <QtTest>
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/utilities.h"
 #include "../../src/qso.h"
 
@@ -60,7 +60,7 @@ private slots:
     void test_bandClassification();
 
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities        *util;
     QString           testDbPath;
 };
@@ -74,7 +74,7 @@ tst_DataProxy::tst_DataProxy()
 {
     // Build a unique path in the system temp folder so we never touch the
     // real user database.
-    testDbPath = QDir::tempPath() + "/tst_dataproxy_logbook.dat";
+    testDbPath = QDir::tempPath() + "/tst_dataproxy_logbook.duckdb";
 }
 
 tst_DataProxy::~tst_DataProxy()
@@ -96,7 +96,7 @@ void tst_DataProxy::initTestCase()
     util = new Utilities(Q_FUNC_INFO);
 
     // Use a dedicated temp DB — never touches the real user database
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, "1.5", testDbPath);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, "1.5", testDbPath);
     QVERIFY2(dataProxy != nullptr, "DataProxy could not be created");
 
     // Create log #1 so QSOs can be inserted in test_addQSO

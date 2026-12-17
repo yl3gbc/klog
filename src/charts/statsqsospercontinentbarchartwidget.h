@@ -31,7 +31,7 @@
 #include <QtWidgets>
 #include <QtCharts>
 #include <QtDebug>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../charts/statsgeneralchartwidget.h"
 
 
@@ -41,7 +41,7 @@ class StatsQSOsPerContinentBarChartWidget : public StatsGeneralChartWidget
     Q_OBJECT
 
 public:
-    StatsQSOsPerContinentBarChartWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    StatsQSOsPerContinentBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~StatsQSOsPerContinentBarChartWidget();
     void prepareChart(const int _log=-1);
 
@@ -51,7 +51,7 @@ public slots:
 
 private:
     void createUI();
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     // qChart *chart;
     QChartView *chartView;

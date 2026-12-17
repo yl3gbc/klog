@@ -28,7 +28,7 @@
 #include "mainqsoentrywidget.h"
 #include "callsign.h"
 
-MainQSOEntryWidget::MainQSOEntryWidget(DataProxy_SQLite *dp, QWidget *parent) : QWidget(parent)
+MainQSOEntryWidget::MainQSOEntryWidget(DataProxy_DuckDB *dp, QWidget *parent) : QWidget(parent)
 {
    //qDebug()<< Q_FUNC_INFO;
     logEvent (Q_FUNC_INFO, "Start", Debug);

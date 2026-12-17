@@ -28,7 +28,7 @@
 #include <QWidget>
 #include <QtWidgets>
 #include <QStackedWidget>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "charts/statsgeneralchartwidget.h"
 #include "charts/statsqsosperyearbarchartwidget.h"
 #include "charts/statsqsosperbandbarchartwidget.h"
@@ -51,7 +51,7 @@ class StatisticsWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit StatisticsWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit StatisticsWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~StatisticsWidget();
     void clear();
 
@@ -86,7 +86,7 @@ private:
     StatsDXCCOnSatsWidget *w14;
     StatsFieldPerBandWidget *w15;
     StatsFieldPerBandWidget *w16;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     QComboBox *statisticToShowComboBox, *logComboBox;
     QStringList statisticsToShowList;

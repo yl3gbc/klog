@@ -31,7 +31,7 @@
 #include <QDialog>
 #include <QtWidgets>
 #include <QSqlQuery>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 //TODO: Read the data when the user clicks the OK button
 //TODO: Fill the data from the list of logs when the user wants to edit a log
@@ -42,7 +42,7 @@ class SetupPageSubdivisionNew : public QDialog
 
 public:
     //SetupPageLogsNew(QWidget *parent = 0);
-    SetupPageSubdivisionNew(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    SetupPageSubdivisionNew(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~SetupPageSubdivisionNew();
 
     void setEditing(const bool b);
@@ -76,7 +76,7 @@ private:
     void clear();
 
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     QDateEdit *dateEdit;
 

@@ -104,7 +104,6 @@ This should be coherent with the treeview
 
 
     QString stringQuery = QString("lognumber='%1'").arg(_i);
-    QSqlQuery query(stringQuery);
     setFilter(stringQuery);
     select();
 }

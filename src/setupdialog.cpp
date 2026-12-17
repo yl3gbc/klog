@@ -35,7 +35,7 @@ This class calls all the othet "Setup..." to manage the configuration
 
 */
 
-SetupDialog::SetupDialog(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent)
+SetupDialog::SetupDialog(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent)
 {
      //qDebug() << Q_FUNC_INFO ;
 

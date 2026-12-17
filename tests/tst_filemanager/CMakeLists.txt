@@ -23,9 +23,11 @@ add_executable(tst_filemanager
     ../../src/awards.cpp
     ../../src/awarddxmarathon.cpp
     ../../src/database/database.cpp
+    ../../src/database/duckdbdriver.cpp
+    ../../src/profilemanager.cpp
     ../../src/database/datacache.cpp
     ../../src/callsign.cpp
-    ../../src/dataproxy_sqlite.cpp
+    ../../src/dataproxy_duckdb.cpp
     ../../src/frequency.cpp
     ../../src/locator.cpp
     ../../src/database/queryexecutor.cpp
@@ -40,9 +42,11 @@ add_executable(tst_filemanager
     ../../src/awards.h
     ../../src/awarddxmarathon.h
     ../../src/database/database.h
+    ../../src/database/duckdbdriver.h
+    ../../src/profilemanager.h
     ../../src/database/datacache.h
     ../../src/callsign.h
-    ../../src/dataproxy_sqlite.h
+    ../../src/dataproxy_duckdb.h
     ../../src/frequency.h
     ../../src/locator.h
     ../../src/database/queryexecutor.h
@@ -57,6 +61,7 @@ set(CMAKE_AUTOMOC ON)
 
 # Link with Qt6 Core and Test
 target_link_libraries(tst_filemanager
+    KLogNG_DuckDB
     Qt6::Core
     Qt6::Concurrent
     Qt6::Test

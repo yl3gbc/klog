@@ -32,7 +32,7 @@
 #include <QWidget>
 #include <QtWidgets>
 #include <QWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 #include "../qso.h"
 
@@ -41,7 +41,7 @@ class MainWindowInputQSL : public QWidget
     Q_OBJECT
 
 public:
-    explicit MainWindowInputQSL(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainWindowInputQSL(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainWindowInputQSL();
     QSO getQSOData(QSO _qso);
     void setQSOData(const QSO &_qso);
@@ -90,7 +90,7 @@ private:
     QTextEdit *qslmsgTextEdit;
     QLineEdit *qslViaLineEdit;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
 
     QStringList qslSentStatusList, qslRcvdStatusList, qslViaList;

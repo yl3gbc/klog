@@ -28,7 +28,7 @@
 
 #include "setuppagelogs.h"
 
-SetupPageLogs::SetupPageLogs(DataProxy_SQLite *dp, QWidget *parent) : QWidget(parent){
+SetupPageLogs::SetupPageLogs(DataProxy_DuckDB *dp, QWidget *parent) : QWidget(parent){
    //qDebug() << Q_FUNC_INFO << " - Start";
     dataProxy = dp;
     stationCallsign = QString();

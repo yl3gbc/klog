@@ -29,7 +29,7 @@
 #include "../utilities.h"
 
 
-ShowAdifImportWidget::ShowAdifImportWidget(DataProxy_SQLite *dp, const QString &_parentFunction, QWidget *parent) : QWidget(parent)
+ShowAdifImportWidget::ShowAdifImportWidget(DataProxy_DuckDB *dp, const QString &_parentFunction, QWidget *parent) : QWidget(parent)
 {
     Q_UNUSED(_parentFunction);
     dataProxy = dp;
@@ -186,7 +186,7 @@ void ShowAdifImportWidget::addQSOToTheList(const QStringList _qso)
     }
 
     Utilities util(Q_FUNC_INFO);
-    QDateTime _dateTime = util.getDateTimeFromSQLiteString(_qso.at(1));
+    QDateTime _dateTime = util.getDateTimeFromDBString(_qso.at(1));
     if (!_dateTime.isValid())
     {
         //qDebug() << "ShowAdifImportWidget::addQSOToTheList - NO valid DateTime received";
@@ -196,7 +196,7 @@ void ShowAdifImportWidget::addQSOToTheList(const QStringList _qso)
     QStringList _newQSO;
     _newQSO.clear();
 
-    _newQSO << _qso.at(0) << util.getDateTimeSQLiteStringFromDateTime(_dateTime) << _qso.at(2) << _qso.at(3);
+    _newQSO << _qso.at(0) << util.getDateTimeDBStringFromDateTime(_dateTime) << _qso.at(2) << _qso.at(3);
     qsosList << _newQSO;
     //qDebug() << "ShowAdifImportWidget::addQSOToTheList QSO Added! - "<< _qso.at(0) <<" - END";
 }

@@ -31,7 +31,7 @@
 
 #include <QWidget>
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 //#include "../locator.h"
 #include "../utilities.h"
 #include "../qso.h"
@@ -44,7 +44,7 @@ class MainWindowSatTab : public QWidget
     friend class tst_Main;
 
 public:
-    explicit MainWindowSatTab(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainWindowSatTab(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainWindowSatTab();
     QSO getQSOData(QSO _qso);
     void setQSOData(const QSO &_qso);
@@ -134,7 +134,7 @@ private:
     QPalette palRed, palBlack, palWhite; // To paint Text in red or black(normal)
 
     // qDoubleSpinBox *txFreqSpinBox, *rxFreqSpinBox;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     Utilities *util;
     Frequency freqTX, freqRX;

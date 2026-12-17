@@ -29,14 +29,14 @@
 #include <QFileDialog>
 #include <QFile>
 #include "utilities.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "world.h"
 
 class FileAwardManager : public QWidget
 {
     Q_OBJECT
 public:
-    explicit FileAwardManager(DataProxy_SQLite *dp, World *injectedWorld, const QString &_parentFunction);
+    explicit FileAwardManager(DataProxy_DuckDB *dp, World *injectedWorld, const QString &_parentFunction);
     ~FileAwardManager();
     bool importNewAwardFile();
 
@@ -46,7 +46,7 @@ public slots:
 
 private:
     void showError(const QString &_header, const QString &_msg, const QString &_detailedMsg);
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     World *world;
 };

@@ -27,7 +27,7 @@
 #include "mainwindowmydatatab.h"
 #include "../callsign.h"
 
-MainWindowMyDataTab::MainWindowMyDataTab(DataProxy_SQLite *dp, QWidget *parent) :
+MainWindowMyDataTab::MainWindowMyDataTab(DataProxy_DuckDB *dp, QWidget *parent) :
     QWidget(parent)
 {
        //qDebug() << "MainWindowMyDataTab::MainWindowMyDataTab"  ;

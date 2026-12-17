@@ -21,10 +21,11 @@ set(KLOG_SOURCES
    awardswidget.cpp
    callsign.cpp
    database/database.cpp
+   database/duckdbdriver.cpp
    database/datacache.cpp
    database/db_adif_primary_subdvisions_data.cpp
    database/queryexecutor.cpp
-   dataproxy_sqlite.cpp
+   dataproxy_duckdb.cpp
    downloadcty.cpp
    dxccstatuswidget.cpp
    elog/elogclublog.cpp
@@ -122,10 +123,11 @@ set(KLOG_HEADERS
    awardswidget.h
    callsign.h
    database/database.h
+   database/duckdbdriver.h
    database/datacache.h
    database/db_adif_primary_subdvisions_data.h
    database/queryexecutor.h
-   dataproxy_sqlite.h
+   dataproxy_duckdb.h
    downloadcty.h
    dxccstatuswidget.h
    elog/elogclublog.h
@@ -324,16 +326,7 @@ else()
 endif()
 
 # Link Qt6 libraries
-# KLogNG: DuckDB sacensibu modulim (buvets no pirmkoda)
-set(DUCKDB_DIR "$ENV{HOME}/Programmas/DuckDB" CACHE PATH "DuckDB install prefix")
-set(DUCKDB_LIB "${DUCKDB_DIR}/lib/libduckdb.so")
-if(EXISTS "${DUCKDB_LIB}")
-    message(STATUS "KLogNG: DuckDB found at ${DUCKDB_LIB}")
-    target_include_directories(klog PRIVATE "${DUCKDB_DIR}/include")
-    target_compile_definitions(klog PRIVATE KLOGNG_HAS_DUCKDB)
-else()
-    message(WARNING "KLogNG: DuckDB not found at ${DUCKDB_LIB}")
-endif()
+# KLogNG: DuckDB is detected in the top-level CMakeLists.txt (target KLogNG_DuckDB).
 
 target_link_libraries(klog
   PRIVATE
@@ -353,12 +346,10 @@ target_link_libraries(klog
     Qt6::Widgets
 )
 
-if(EXISTS "${DUCKDB_LIB}")
-    target_link_libraries(klog PRIVATE "${DUCKDB_LIB}")
-    set_target_properties(klog PROPERTIES
-        BUILD_RPATH "${DUCKDB_DIR}/lib"
-        INSTALL_RPATH "${DUCKDB_DIR}/lib")
-endif()
+target_link_libraries(klog PRIVATE KLogNG_DuckDB)
+set_target_properties(klog PROPERTIES
+    BUILD_RPATH "${DUCKDB_DIR}/lib"
+    INSTALL_RPATH "${DUCKDB_DIR}/lib")
 
 # Prefer a config package if available (e.g., Homebrew/macOS or user-provided)
 find_package(Hamlib REQUIRED)

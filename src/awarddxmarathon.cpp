@@ -27,7 +27,7 @@
 
 #include <QDebug>
 
-DXMarathon::DXMarathon(DataProxy_SQLite *dp)
+DXMarathon::DXMarathon(DataProxy_DuckDB *dp)
 {
        //qDebug() << "DXMarathon::DXMarathon" ;
     dataProxy = dp;

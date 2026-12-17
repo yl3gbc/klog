@@ -27,7 +27,7 @@
 
 #include <QtTest>
 #include "../../src/world.h"
-#include "../../src/dataproxy_sqlite.h"
+#include "../../src/dataproxy_duckdb.h"
 #include "../../src/utilities.h"
 
 class tst_World : public QObject
@@ -86,7 +86,7 @@ private slots:
     bool hasSpecialEntities();
 */
 private:
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     World *world;
     QString version;
@@ -98,7 +98,7 @@ tst_World::tst_World()
     version = "1.5";
 
     //qDebug() << Q_FUNC_INFO << "001";
-    dataProxy = new DataProxy_SQLite(Q_FUNC_INFO, version);
+    dataProxy = new DataProxy_DuckDB(Q_FUNC_INFO, version);
     //qDebug() << Q_FUNC_INFO << "002";
     util = new Utilities(Q_FUNC_INFO);
     //qDebug() << Q_FUNC_INFO << "003";

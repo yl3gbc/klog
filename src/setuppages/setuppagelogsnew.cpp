@@ -30,7 +30,7 @@
 #include "setuppagelogsnew.h"
 
 
-SetupPageLogsNew::SetupPageLogsNew(DataProxy_SQLite *dp, QWidget *parent)
+SetupPageLogsNew::SetupPageLogsNew(DataProxy_DuckDB *dp, QWidget *parent)
 {
       //qDebug() << "SetupPageLogsNew::SetupPageLogsNew"  ;
     Q_UNUSED(parent);

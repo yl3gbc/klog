@@ -14,164 +14,150 @@ bool ProfileManager::exec(QSqlQuery &q, const char *ctx) const
     return false;
 }
 
-bool ProfileManager::ensureSchemaAndMigrate(QString *errorOut)
+
+// Every statement is DuckDB SQL.
+//
+// There are no FOREIGN KEY constraints on purpose: DuckDB checks them against rows
+// that the same transaction has already deleted, so a profile could not be deleted
+// together with its variants and QSOs in one transaction, and an UPDATE of an
+// indexed column of a referenced row always fails. The references
+// (variant / club / QSO -> profile) are kept by this class: it checks the profile
+// before it inserts, and deleteProfile() removes the children first.
+//
+// Counts the changes of profiles and variants; whoever caches an answer of
+// resolveStation() compares it with the number it saw when it cached.
+static int s_profileGeneration = 0;
+
+int ProfileManager::generation()
+{
+    return s_profileGeneration;
+}
+
+bool ProfileManager::tableExists(const QString &name) const
+{
+    return QSqlDatabase::database().tables(QSql::Tables)
+               .contains(name, Qt::CaseInsensitive);
+}
+
+bool ProfileManager::ensureSchema(QString *errorOut)
 {
     QSqlDatabase db = QSqlDatabase::database();
     if (!db.isOpen()) {
-        if (errorOut) *errorOut = QStringLiteral("Datubaze nav atverta");
+        if (errorOut) *errorOut = QStringLiteral("Database is not open");
         return false;
     }
-    QSqlQuery q(db);
+    const QStringList ddl = {
+        QStringLiteral("CREATE SEQUENCE IF NOT EXISTS seq_profile_id START 1"),
+        QStringLiteral("CREATE SEQUENCE IF NOT EXISTS seq_variant_id START 1"),
 
-    q.prepare(QStringLiteral(
+        QStringLiteral(
         "CREATE TABLE IF NOT EXISTS profiles ("
-        " profile_id INTEGER PRIMARY KEY AUTOINCREMENT,"
-        " callsign VARCHAR(15) NOT NULL UNIQUE,"
-        " operator_name VARCHAR, gridsquare VARCHAR(12), qth VARCHAR,"
+        " profile_id INTEGER PRIMARY KEY DEFAULT nextval('seq_profile_id'),"
+        " callsign VARCHAR NOT NULL UNIQUE,"
+        " operator_name VARCHAR, gridsquare VARCHAR, qth VARCHAR,"
         " cq_zone INTEGER, itu_zone INTEGER, dxcc INTEGER,"
-        " default_rig VARCHAR, default_antenna VARCHAR, default_tx_pwr REAL,"
+        " default_rig VARCHAR, default_antenna VARCHAR, default_tx_pwr DOUBLE,"
         " qsl_via VARCHAR, comment VARCHAR,"
-        " created_at TEXT DEFAULT (datetime('now')))"));
-    if (!exec(q, "createProfiles")) return false;
+        // KLog "My Data" fields
+        " name VARCHAR, address1 VARCHAR, address2 VARCHAR, address3 VARCHAR,"
+        " address4 VARCHAR, city VARCHAR, zip_code VARCHAR, province VARCHAR,"
+        " country VARCHAR, rig1 VARCHAR, rig2 VARCHAR, rig3 VARCHAR,"
+        " antenna1 VARCHAR, antenna2 VARCHAR, antenna3 VARCHAR, power DOUBLE,"
+        // online services
+        " clublog_email VARCHAR, clublog_pass VARCHAR, clublog_app_pass VARCHAR,"
+        " qrz_user VARCHAR, qrz_pass VARCHAR, qrz_logbook_key VARCHAR,"
+        " eqsl_call VARCHAR, eqsl_pass VARCHAR,"
+        " lotw_user VARCHAR, lotw_pass VARCHAR,"
+        " created_at TIMESTAMP DEFAULT current_timestamp)"),
+        QStringLiteral("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS first_name VARCHAR"),
+        QStringLiteral("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS last_name VARCHAR"),
+        QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS profile_services ("
+        " profile_id INTEGER NOT NULL,"
+        " service VARCHAR NOT NULL,"
+        " enabled BOOLEAN NOT NULL DEFAULT TRUE,"
+        " user_name VARCHAR, password VARCHAR,"
+        " PRIMARY KEY (profile_id, service))"),
+        QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS clubs ("
+        " club VARCHAR PRIMARY KEY,"
+        " logo BLOB,"
+        " manual BOOLEAN NOT NULL DEFAULT FALSE,"
+        " CHECK (logo IS NULL OR octet_length(logo) <= 65536))"),
 
-    q.prepare(QStringLiteral(
+        QStringLiteral(
         "CREATE TABLE IF NOT EXISTS profile_variants ("
-        " variant_id INTEGER PRIMARY KEY AUTOINCREMENT,"
-        " profile_id INTEGER NOT NULL REFERENCES profiles(profile_id),"
-        " station_callsign VARCHAR(20) NOT NULL,"
-        " kind VARCHAR(8) NOT NULL DEFAULT 'BASE'"
+        " variant_id INTEGER PRIMARY KEY DEFAULT nextval('seq_variant_id'),"
+        " profile_id INTEGER NOT NULL,"
+        " station_callsign VARCHAR NOT NULL,"
+        " kind VARCHAR NOT NULL DEFAULT 'BASE'"
         "   CHECK (kind IN ('BASE','P','M','MM','AM','CONTEST','OTHER')),"
-        " gridsquare VARCHAR(12),"
-        " dxcc_counts INTEGER NOT NULL DEFAULT 1,"
+        " gridsquare VARCHAR,"
+        " dxcc_counts BOOLEAN NOT NULL DEFAULT TRUE,"
         " note VARCHAR,"
-        " UNIQUE (profile_id, station_callsign))"));
-    if (!exec(q, "createVariants")) return false;
+        " UNIQUE (profile_id, station_callsign))"),
 
-    q.prepare(QStringLiteral(
+        QStringLiteral(
         "CREATE TABLE IF NOT EXISTS profile_clubs ("
-        " profile_id INTEGER NOT NULL REFERENCES profiles(profile_id),"
-        " club VARCHAR(20) NOT NULL,"
-        " member_nr VARCHAR(20),"
-        " manual INTEGER NOT NULL DEFAULT 0,"
-        " PRIMARY KEY (profile_id, club))"));
-    if (!exec(q, "createClubs")) return false;
+        " profile_id INTEGER NOT NULL,"
+        " club VARCHAR NOT NULL,"
+        " member_nr VARCHAR,"
+        " manual BOOLEAN NOT NULL DEFAULT FALSE,"
+        " PRIMARY KEY (profile_id, club))"),
 
-    // KLogNG: korespondenta klubu numuri QSO ieraksta.
-    // Atseviskas rindas, lai diplomu vaicajumi ir tiri.
-    q.prepare(QStringLiteral(
+        // The clubs of the station worked, one row per club, so that award
+        // queries stay plain.
+        QStringLiteral(
         "CREATE TABLE IF NOT EXISTS qso_clubs ("
-        " qso_id INTEGER NOT NULL,"
-        " club VARCHAR(20) NOT NULL,"
-        " member_nr VARCHAR(20),"
-        " PRIMARY KEY (qso_id, club))"));
-    if (!exec(q, "createQSOClubs")) return false;
-
-    q.prepare(QStringLiteral(
-        "CREATE INDEX IF NOT EXISTS idx_qso_clubs_club ON qso_clubs(club)"));
-    exec(q, "createQSOClubsIndex");
-
-    // Papildu KLog My Data lauki profila (idempotenti - kluda ja jau ir, to ignorejam)
-    const QStringList newCols = {
-        "name VARCHAR", "address1 VARCHAR", "address2 VARCHAR", "address3 VARCHAR",
-        "address4 VARCHAR", "city VARCHAR", "zip_code VARCHAR", "province VARCHAR",
-        "country VARCHAR", "rig1 VARCHAR", "rig2 VARCHAR", "rig3 VARCHAR",
-        "antenna1 VARCHAR", "antenna2 VARCHAR", "antenna3 VARCHAR", "power REAL",
-        "clublog_email VARCHAR", "clublog_pass VARCHAR", "clublog_app_pass VARCHAR",
-        "qrz_user VARCHAR", "qrz_pass VARCHAR", "qrz_logbook_key VARCHAR",
-        "eqsl_call VARCHAR", "eqsl_pass VARCHAR",
-        "lotw_user VARCHAR", "lotw_pass VARCHAR"
+        " qso_id BIGINT NOT NULL,"
+        " club VARCHAR NOT NULL,"
+        " member_nr VARCHAR,"
+        " PRIMARY KEY (qso_id, club))"),
+        QStringLiteral(
+        "CREATE INDEX IF NOT EXISTS idx_qso_clubs_club ON qso_clubs(club)")
     };
-    {
-        QStringList have;
-        q.prepare(QStringLiteral("PRAGMA table_info(profiles)"));
-        if (exec(q, "profilesInfo"))
-            while (q.next()) have << q.value(1).toString();
-        for (const QString &def : newCols)
-        {
-            const QString col = def.section(' ', 0, 0);
-            if (!have.contains(col))
-            {
-                q.prepare(QStringLiteral("ALTER TABLE profiles ADD COLUMN ") + def);
-                exec(q, "addProfileCol");
-            }
+    QSqlQuery q(db);
+    for (const QString &s : ddl) {
+        if (!q.exec(s)) {
+            qWarning() << "ProfileManager schema SQL:" << q.lastError().text() << s;
+            if (errorOut) *errorOut = q.lastError().text();
+            return false;
         }
     }
-
-    bool hasProfileCol = false;
-    q.prepare(QStringLiteral("PRAGMA table_info(log)"));
-    if (exec(q, "tableInfo"))
-        while (q.next())
-            if (q.value(1).toString() == QLatin1String("profile_id"))
-                hasProfileCol = true;
-
-    if (!hasProfileCol)
-    {
-        db.transaction();
-        const QStringList steps = {
-            QStringLiteral("ALTER TABLE log ADD COLUMN profile_id INTEGER REFERENCES profiles(profile_id)"),
-            QStringLiteral("ALTER TABLE log ADD COLUMN variant_id INTEGER REFERENCES profile_variants(variant_id)"),
-            QStringLiteral(
-              "INSERT OR IGNORE INTO profiles (callsign, operator_name, comment) "
-              "SELECT DISTINCT CASE WHEN instr(upper(trim(stationcall)),'/')>0 "
-              " THEN substr(upper(trim(stationcall)),1,instr(upper(trim(stationcall)),'/')-1) "
-              " ELSE upper(trim(stationcall)) END, operators, comment FROM logs"),
-            QStringLiteral(
-              "INSERT OR IGNORE INTO profile_variants (profile_id, station_callsign, kind, dxcc_counts) "
-              "SELECT DISTINCT p.profile_id, upper(trim(l.stationcall)), "
-              " CASE WHEN upper(trim(l.stationcall)) LIKE '%/MM' THEN 'MM' "
-              "      WHEN upper(trim(l.stationcall)) LIKE '%/AM' THEN 'AM' "
-              "      WHEN upper(trim(l.stationcall)) LIKE '%/P'  THEN 'P' "
-              "      WHEN upper(trim(l.stationcall)) LIKE '%/M'  THEN 'M' "
-              "      WHEN l.logtype IS NOT NULL AND l.logtype<>'DX' THEN 'CONTEST' "
-              "      ELSE 'OTHER' END, "
-              " CASE WHEN upper(trim(l.stationcall)) LIKE '%/MM' THEN 0 ELSE 1 END "
-              "FROM logs l JOIN profiles p ON p.callsign = "
-              " CASE WHEN instr(upper(trim(l.stationcall)),'/')>0 "
-              "  THEN substr(upper(trim(l.stationcall)),1,instr(upper(trim(l.stationcall)),'/')-1) "
-              "  ELSE upper(trim(l.stationcall)) END "
-              "WHERE upper(trim(l.stationcall)) <> p.callsign"),
-            QStringLiteral(
-              "UPDATE log SET "
-              " profile_id = (SELECT p.profile_id FROM logs l JOIN profiles p ON p.callsign = "
-              "   CASE WHEN instr(upper(trim(l.stationcall)),'/')>0 "
-              "    THEN substr(upper(trim(l.stationcall)),1,instr(upper(trim(l.stationcall)),'/')-1) "
-              "    ELSE upper(trim(l.stationcall)) END WHERE l.id = log.lognumber), "
-              " variant_id = (SELECT v.variant_id FROM logs l JOIN profile_variants v "
-              "   ON v.station_callsign = upper(trim(l.stationcall)) WHERE l.id = log.lognumber)"),
-            QStringLiteral("CREATE INDEX IF NOT EXISTS idx_log_profile ON log (profile_id)")
-        };
-        for (const QString &s : steps) {
-            q.prepare(s);
-            if (!exec(q, "migrate")) {
-                db.rollback();
-                if (errorOut) *errorOut = q.lastError().text();
-                return false;
-            }
-        }
-        db.commit();
-    }
-
-    // Trigeris: katrs jauns QSO automatiski sanem profile_id/variant_id
-    // pec lognumber -> logs.stationcall kartejuma. Darbojas visiem ievades
-    // celiem (manuala ievade, ADIF imports, UDP) bez izmainam KLog koda.
-    q.prepare(QStringLiteral(
-        "CREATE TRIGGER IF NOT EXISTS trg_log_profile "
-        "AFTER INSERT ON log "
-        "WHEN NEW.profile_id IS NULL "
-        "BEGIN "
-        " UPDATE log SET "
-        "  profile_id = (SELECT p.profile_id FROM logs l JOIN profiles p ON p.callsign = "
-        "    CASE WHEN instr(upper(trim(l.stationcall)),'/')>0 "
-        "     THEN substr(upper(trim(l.stationcall)),1,instr(upper(trim(l.stationcall)),'/')-1) "
-        "     ELSE upper(trim(l.stationcall)) END WHERE l.id = NEW.lognumber), "
-        "  variant_id = (SELECT v.variant_id FROM logs l JOIN profile_variants v "
-        "    ON v.station_callsign = upper(trim(l.stationcall)) WHERE l.id = NEW.lognumber) "
-        " WHERE id = NEW.id; "
-        "END"));
-    if (!exec(q, "createTrigger")) return false;
-
     return true;
 }
+
+// A QSO gets its profile from the station callsign it was made with (there is
+// no trigger: DuckDB has none, so the one place that inserts a QSO calls this): the part before "/" is the profile, the whole
+// callsign is the variant (YL3GBC/P -> profile YL3GBC, variant YL3GBC/P).
+bool ProfileManager::resolveStation(const QString &stationCall,
+                                    int *profileId, int *variantId) const
+{
+    if (profileId) *profileId = -1;
+    if (variantId) *variantId = -1;
+    const QString full = stationCall.trimmed().toUpper();
+    if (full.isEmpty()) return false;
+    const QString base = full.section(QLatin1Char('/'), 0, 0);
+
+    QSqlQuery q(QSqlDatabase::database());
+    q.prepare(QStringLiteral("SELECT profile_id FROM profiles WHERE callsign=:c"));
+    q.bindValue(QStringLiteral(":c"), base);
+    if (!exec(q, "resolveProfile") || !q.next()) return false;
+    const int pid = q.value(0).toInt();
+    if (profileId) *profileId = pid;
+
+    if (variantId && full != base) {
+        q.prepare(QStringLiteral(
+            "SELECT variant_id FROM profile_variants "
+            "WHERE profile_id=:p AND station_callsign=:s"));
+        q.bindValue(QStringLiteral(":p"), pid);
+        q.bindValue(QStringLiteral(":s"), full);
+        if (exec(q, "resolveVariant") && q.next())
+            *variantId = q.value(0).toInt();
+    }
+    return true;
+}
+
 
 QList<Profile> ProfileManager::listProfiles() const
 {
@@ -260,7 +246,7 @@ int ProfileManager::createProfile(const Profile &p)
     q.prepare(QStringLiteral(
         "INSERT INTO profiles (callsign, operator_name, gridsquare, qth,"
         " cq_zone, itu_zone, dxcc, comment) "
-        "VALUES (:c,:o,:g,:q,:cq,:itu,:dx,:cm)"));
+        "VALUES (:c,:o,:g,:q,:cq,:itu,:dx,:cm) RETURNING profile_id"));
     q.bindValue(QStringLiteral(":c"),  p.callsign.trimmed().toUpper());
     q.bindValue(QStringLiteral(":o"),  p.operatorName);
     q.bindValue(QStringLiteral(":g"),  p.gridsquare);
@@ -269,8 +255,9 @@ int ProfileManager::createProfile(const Profile &p)
     q.bindValue(QStringLiteral(":itu"),p.ituZone);
     q.bindValue(QStringLiteral(":dx"), p.dxcc);
     q.bindValue(QStringLiteral(":cm"), p.comment);
-    if (!exec(q, "createProfile")) return -1;
-    return q.lastInsertId().toInt();
+    if (!exec(q, "createProfile") || !q.next()) return -1;
+    ++s_profileGeneration;
+    return q.value(0).toInt();
 }
 
 bool ProfileManager::updateProfile(const Profile &p)
@@ -323,28 +310,67 @@ bool ProfileManager::updateProfile(const Profile &p)
     q.bindValue(QStringLiteral(":lu"), p.lotwUser);
     q.bindValue(QStringLiteral(":lp"), p.lotwPass);
     q.bindValue(QStringLiteral(":id"), p.id);
+    ++s_profileGeneration;
     return exec(q, "updateProfile");
 }
 
-bool ProfileManager::deleteProfile(int id, QString *errorOut)
+bool ProfileManager::deleteProfile(int id, QString *errorOut, bool deleteQsos)
 {
     const int n = qsoCount(id);
-    if (n > 0) {
+    if (n > 0 && !deleteQsos) {
         if (errorOut)
             *errorOut = QObject::tr("The profile holds %1 QSOs. Export them to ADIF "
                                     "or move them to another profile first.").arg(n);
         return false;
     }
+    const QString call = getProfile(id).callsign.trimmed().toUpper();
     QSqlDatabase db = QSqlDatabase::database();
     db.transaction();
     QSqlQuery q(db);
+    // One transaction: either everything is deleted or nothing is.
+    auto fail = [&](const char *ctx) {
+        if (errorOut) *errorOut = q.lastError().text();
+        qWarning() << "ProfileManager" << ctx << "SQL:" << q.lastError().text();
+        db.rollback();
+        return false;
+    };
+    if (n > 0) {
+        // The user chose to delete the QSOs together with the profile.
+        q.prepare(QStringLiteral(
+            "DELETE FROM qso_clubs WHERE qso_id IN "
+            "(SELECT id FROM log WHERE profile_id=:id)"));
+        q.bindValue(QStringLiteral(":id"), id);
+        if (!q.exec()) return fail("deleteQsoClubsOfProfile");
+        q.prepare(QStringLiteral("DELETE FROM log WHERE profile_id=:id"));
+        q.bindValue(QStringLiteral(":id"), id);
+        if (!q.exec()) return fail("deleteQsosOfProfile");
+    }
+    if (!call.isEmpty() && tableExists(QStringLiteral("logs"))) {
+        // The log header of this station (table "logs") goes too, so a profile
+        // created later with the same callsign finds nothing of the old one.
+        // Kept if any remaining QSO still uses it.
+        q.prepare(QStringLiteral(
+            "DELETE FROM logs WHERE "
+            " split_part(upper(trim(stationcall)), '/', 1) = :call "
+            " AND id NOT IN (SELECT lognumber FROM log WHERE lognumber IS NOT NULL)"));
+        q.bindValue(QStringLiteral(":call"), call);
+        if (!q.exec()) return fail("deleteLogHeadersOfProfile");
+    }
+    q.prepare(QStringLiteral("DELETE FROM profile_clubs WHERE profile_id=:id"));
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec()) return fail("deleteClubsOfProfile");
     q.prepare(QStringLiteral("DELETE FROM profile_variants WHERE profile_id=:id"));
     q.bindValue(QStringLiteral(":id"), id);
-    if (!exec(q, "deleteVariantsOfProfile")) { db.rollback(); return false; }
+    if (!q.exec()) return fail("deleteVariantsOfProfile");
     q.prepare(QStringLiteral("DELETE FROM profiles WHERE profile_id=:id"));
     q.bindValue(QStringLiteral(":id"), id);
-    if (!exec(q, "deleteProfile")) { db.rollback(); return false; }
-    db.commit();
+    if (!q.exec()) return fail("deleteProfile");
+    if (!db.commit()) {
+        if (errorOut) *errorOut = db.lastError().text();
+        db.rollback();
+        return false;
+    }
+    ++s_profileGeneration;
     return true;
 }
 
@@ -356,6 +382,18 @@ int ProfileManager::qsoCount(int profileId) const
     if (exec(q, "qsoCount") && q.next())
         return q.value(0).toInt();
     return 0;
+}
+
+QList<int> ProfileManager::qsoIds(int profileId) const
+{
+    QList<int> out;
+    QSqlQuery q(QSqlDatabase::database());
+    q.prepare(QStringLiteral("SELECT id FROM log WHERE profile_id=:id ORDER BY id"));
+    q.bindValue(QStringLiteral(":id"), profileId);
+    if (!exec(q, "qsoIds")) return out;
+    while (q.next())
+        out.append(q.value(0).toInt());
+    return out;
 }
 
 QList<ProfileVariant> ProfileManager::listVariants(int profileId) const
@@ -375,7 +413,7 @@ QList<ProfileVariant> ProfileManager::listVariants(int profileId) const
         v.stationCallsign = q.value(2).toString();
         v.kind = q.value(3).toString();
         v.gridsquare = q.value(4).toString();
-        v.dxccCounts = q.value(5).toInt() != 0;
+        v.dxccCounts = q.value(5).toBool();
         out.append(v);
     }
     return out;
@@ -386,14 +424,17 @@ int ProfileManager::createVariant(const ProfileVariant &v)
     QSqlQuery q(QSqlDatabase::database());
     q.prepare(QStringLiteral(
         "INSERT INTO profile_variants (profile_id, station_callsign, kind,"
-        " gridsquare, dxcc_counts) VALUES (:p,:s,:k,:g,:d)"));
+        " gridsquare, dxcc_counts) "
+        "SELECT :p,:s,:k,:g,:d WHERE EXISTS "
+        "(SELECT 1 FROM profiles WHERE profile_id=:p) RETURNING variant_id"));
     q.bindValue(QStringLiteral(":p"), v.profileId);
     q.bindValue(QStringLiteral(":s"), v.stationCallsign.trimmed().toUpper());
     q.bindValue(QStringLiteral(":k"), v.kind);
     q.bindValue(QStringLiteral(":g"), v.gridsquare);
-    q.bindValue(QStringLiteral(":d"), v.dxccCounts ? 1 : 0);
-    if (!exec(q, "createVariant")) return -1;
-    return q.lastInsertId().toInt();
+    q.bindValue(QStringLiteral(":d"), v.dxccCounts);
+    if (!exec(q, "createVariant") || !q.next()) return -1;
+    ++s_profileGeneration;
+    return q.value(0).toInt();
 }
 
 bool ProfileManager::deleteVariant(int variantId)
@@ -401,6 +442,7 @@ bool ProfileManager::deleteVariant(int variantId)
     QSqlQuery q(QSqlDatabase::database());
     q.prepare(QStringLiteral("DELETE FROM profile_variants WHERE variant_id=:id"));
     q.bindValue(QStringLiteral(":id"), variantId);
+    ++s_profileGeneration;
     return exec(q, "deleteVariant");
 }
 
@@ -489,6 +531,7 @@ QList<ProfileClub> ProfileManager::listClubs(int profileId) const
 
 bool ProfileManager::setClubs(int profileId, const QList<ProfileClub> &clubs)
 {
+    if (getProfile(profileId).id < 0) return false;
     QSqlDatabase db = QSqlDatabase::database();
     db.transaction();
     QSqlQuery q(db);

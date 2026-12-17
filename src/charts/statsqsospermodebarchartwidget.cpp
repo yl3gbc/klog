@@ -28,7 +28,7 @@
 
 
 
-StatsQSOsPerModeBarChartWidget::StatsQSOsPerModeBarChartWidget(DataProxy_SQLite *dp, QWidget *parent)
+StatsQSOsPerModeBarChartWidget::StatsQSOsPerModeBarChartWidget(DataProxy_DuckDB *dp, QWidget *parent)
 {
     Q_UNUSED(parent);
 #ifdef QT_DEBUG

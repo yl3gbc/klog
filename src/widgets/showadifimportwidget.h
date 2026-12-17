@@ -26,7 +26,7 @@
  *                                                                           *
  *****************************************************************************/
 #include <QtWidgets>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 //#include "../utilities.h"
 
 
@@ -35,7 +35,7 @@ class ShowAdifImportWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit ShowAdifImportWidget(DataProxy_SQLite *dp, const QString &_parentFunction, QWidget *parent = nullptr);
+    explicit ShowAdifImportWidget(DataProxy_DuckDB *dp, const QString &_parentFunction, QWidget *parent = nullptr);
     ~ShowAdifImportWidget();
     void addQSOToTheList(const QStringList _qso);
     void clear();
@@ -59,7 +59,7 @@ private:
     void addQSO(const QStringList &_qso);
 
     QList<QStringList> qsosList;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     //Utilities *util;
     QPushButton *okButton;//, *cancelButton;
 

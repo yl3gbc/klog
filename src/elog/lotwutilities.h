@@ -39,7 +39,7 @@
 #include <QString>
 #include <QTimer>
 #include <QUrl>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 // https://lotw.arrl.org/lotw-help/developer-query-qsos-qsls/?lang=en
 class QSslError;
@@ -49,7 +49,7 @@ class LoTWUtilities : public QObject
     Q_OBJECT
 
 public:
-    explicit LoTWUtilities(const QString &_klogDir, const QString &_klogVersion, const QString &_parentFunction, DataProxy_SQLite *dp);
+    explicit LoTWUtilities(const QString &_klogDir, const QString &_klogVersion, const QString &_parentFunction, DataProxy_DuckDB *dp);
     ~LoTWUtilities();
     bool setStationCallSign(const QString &_call);
     int download();
@@ -90,7 +90,7 @@ private:
     QString lotwQuery;    
     QString lotwUser, lotwPassword;
 
-    DataProxy_SQLite *dataProxy;//, *dataProxyPrepared;
+    DataProxy_DuckDB *dataProxy;//, *dataProxyPrepared;
     QCalendarWidget *calendar;
     QDate firstDate;
 

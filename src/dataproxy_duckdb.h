@@ -1,8 +1,8 @@
-#ifndef KLOG_DATAPROXY_SQLITE_H
-#define KLOG_DATAPROXY_SQLITE_H
+#ifndef KLOG_DATAPROXY_DUCKDB_H
+#define KLOG_DATAPROXY_DUCKDB_H
 
 /***************************************************************************
-                          dataproxy_sqlite.h  -  description
+                          dataproxy_duckdb.h  -  description
                              -------------------
     begin                : feb 2015
     copyright            : (C) 2015 by Jaime Robles
@@ -30,6 +30,8 @@
 #include <QStringList>
 #include <QVariant>
 #include <QObject>
+#include <QHash>
+#include <QPair>
 #include <QSqlQuery>
 #include <QPair>
 #include <QMultiHash>
@@ -63,14 +65,14 @@ struct BandLimits
     double upper;
 };
 
-class DataProxy_SQLite : public QObject
+class DataProxy_DuckDB : public QObject
 {
     Q_OBJECT
 
 public:
-    DataProxy_SQLite(const QString &_parentFunction, const QString &_softVersion="0.0");
-    DataProxy_SQLite(const QString &_parentFunction, const QString &_softVersion, const QString &_dbPath);
-    ~DataProxy_SQLite();
+    DataProxy_DuckDB(const QString &_parentFunction, const QString &_softVersion="0.0");
+    DataProxy_DuckDB(const QString &_parentFunction, const QString &_softVersion, const QString &_dbPath);
+    ~DataProxy_DuckDB();
     void setLogLevel (const DebugLogLevel _l);
     QString getSoftVersion();
     void setPKGVersion(const QString &_pkgVersion);
@@ -137,7 +139,6 @@ public:
     bool isThisFreqInBand(const QString &_band, const Frequency _fr);
 
     int getLastQSOid();         // Returns the MAX QSO id
-    int getLastInsertedQSO();   // Return the last inserted
     QDate getFirstQSODateFromCall (const QString &_call);  // If the callsign provided is not valid it provides the date of the first QSO
     QDate getLastQSODateFromCall (const QString &_call);   // If the callsign provided is not valid it provides the date of the last QSO
 
@@ -429,9 +430,15 @@ private:
     }
 
     bool dbCreated;
+    QString m_dbPath;      // the DuckDB logbook file this proxy works on
     DataBase *db;
     QSqlQuery m_insertQuery;        // Pre-prepared query, just once
     QSqlQuery m_updateQuery;        // To manage ADIF import query
+    // The profile and variant of a station callsign (see ProfileManager::resolveStation);
+    // valid while ProfileManager::generation() is still m_profileCacheGen.
+    QHash<QString, QPair<int, int>> m_profileCache;
+    int m_profileCacheGen = -1;
+    void bindProfile(QSqlQuery &query, const QString &stationCallsign);
     bool m_queriesPrepared = false; // Pre-prepared query status
 
     QStringList sortBandIdBottonUp(const QStringList _qs);
@@ -442,7 +449,6 @@ private:
     QString getStringQueryLogNumber (const int _a);                 // Creates part of a query regarding the lognumber field
     QString getAddQueryString();    // Gets the query to add a QSO
     QString getModifyQueryString(); // Gets the query to modify a QSO
-    QSqlQuery getPreparedQuery(const QString &_s, const QSO &_qso);  // Prepares the query to add QSOs
     void prepareStaticQueries();  // prepares the static query to save time in run time
     void bindQSOValues(QSqlQuery &query, const QSO &_qso);
     //void mapModeNameSubmode();                                      // Maps mode/Submode/id using submodeToName & nameToMainId
@@ -510,4 +516,4 @@ signals:
     void logChanged(); // General signal for log change
 };
 
-#endif //DATAPROXY_SQLITE_H
+#endif //DATAPROXY_DUCKDB_H

@@ -1181,150 +1181,150 @@ Souhaitez-vous réessayez ?</translation>
     </message>
 </context>
 <context>
-    <name>DataProxy_SQLite</name>
+    <name>DataProxy_DuckDB</name>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="319"/>
+        <location filename="../dataproxy_duckdb.cpp" line="319"/>
         <source>Software version in DB is null</source>
         <translation>La version du logiciel dans la BD est null</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="319"/>
+        <location filename="../dataproxy_duckdb.cpp" line="319"/>
         <source>Query didn&apos;t failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5303"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5303"/>
         <source>Aircraft Scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Aircraft Scatter</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5307"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5307"/>
         <source>Aurora</source>
         <translation>Aurora</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5311"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5311"/>
         <source>Aurora-E</source>
         <translation>Aurora-E</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5315"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5315"/>
         <source>Back scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Back scatter</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5319"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5319"/>
         <source>Earth-Moon-Earth</source>
         <translation>Terre-Lune-Terre</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5323"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5323"/>
         <source>Sporadic E</source>
         <translation>Sporadique E</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5327"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5327"/>
         <source>Field Aligned Irregularities</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Field Aligned Irregularities</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5331"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5331"/>
         <source>F2 Reflection</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>F2 Reflection</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5335"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5335"/>
         <source>Internet-assisted</source>
         <translation>Assisté par Internet</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5339"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5339"/>
         <source>Ionoscatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Ionoscatter</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5343"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5343"/>
         <source>Meteor scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Meteor scatter</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5347"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5347"/>
         <source>Terrestrial or atmospheric repeater or transponder</source>
         <translation>Répéteur terrestre ou atmosphérique ou transpondeur</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5351"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5351"/>
         <source>Rain scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Rain scatter</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5355"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5355"/>
         <source>Satellite</source>
         <translation>Satellite</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5359"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5359"/>
         <source>Trans-equatorial</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Trans-équatorial</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5363"/>
+        <location filename="../dataproxy_duckdb.cpp" line="5363"/>
         <source>Tropospheric ducting</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Tropospheric ducting</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="4999"/>
+        <location filename="../dataproxy_duckdb.cpp" line="4999"/>
         <source></source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6064"/>
+        <location filename="../dataproxy_duckdb.cpp" line="6064"/>
         <source>Bureau</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Bureau</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6068"/>
+        <location filename="../dataproxy_duckdb.cpp" line="6068"/>
         <source>Direct</source>
         <translation>Direct</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6072"/>
+        <location filename="../dataproxy_duckdb.cpp" line="6072"/>
         <source>Electronic</source>
         <translation>Électronique</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6076"/>
+        <location filename="../dataproxy_duckdb.cpp" line="6076"/>
         <source>Manager</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Manager</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8818"/>
+        <location filename="../dataproxy_duckdb.cpp" line="8818"/>
         <source>KLog - Invalid call detected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8824"/>
+        <location filename="../dataproxy_duckdb.cpp" line="8824"/>
         <source>An empty callsign has been detected. Do you want to export this QSO anyway (click on Yes) or remove the field from the exported ADIF record?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8828"/>
+        <location filename="../dataproxy_duckdb.cpp" line="8828"/>
         <source>An invalid callsign has been detected %1. Do you want to export this callsign anyway (click on Yes) or remove the call from the exported log?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8832"/>
+        <location filename="../dataproxy_duckdb.cpp" line="8832"/>
         <source>Exporting wrong calls may create problems in the applications you are potentially importing this logfile to. It may, however, be a good callsign that is wrongly identified by KLog as not valid.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4908,7 +4908,7 @@ La fréquence n&apos;est pas une bande réservée aux radioamateurs !</translati
         <location filename="../database/database.cpp" line="1048"/>
         <source>The process to upgrade is:
 - Using an old KLog version export your log to ADIF.
-- Remove your logbook.dat file from your KLog folder.
+- Remove your logbook.duckdb file from your KLog folder.
 - Install the new KLog version.
 - Import your ADIF file.
 
@@ -7242,8 +7242,8 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="147"/>
-        <source>This is the directory where the database (logbook.dat) will be saved.</source>
-        <translation>Répertoire où la base de données (logbook.dat) sera sauvegardée</translation>
+        <source>This is the directory where the database (logbook.duckdb) will be saved.</source>
+        <translation>Répertoire où la base de données (logbook.duckdb) sera sauvegardée</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="148"/>
@@ -7287,13 +7287,13 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="488"/>
-        <source>This is the directory where DB (logbook.dat) will be saved.</source>
-        <translation>C&apos;est le répertoire où la BD (logbook.dat) sera sauvegardée.</translation>
+        <source>This is the directory where DB (logbook.duckdb) will be saved.</source>
+        <translation>C&apos;est le répertoire où la BD (logbook.duckdb) sera sauvegardée.</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="494"/>
-        <source>Please specify an existing directory where the database (logbook.dat) will be saved.</source>
-        <translation>Veuillez spécifier un répertoire existant où la base de données (logbook.dat)sera sauvegardée.</translation>
+        <source>Please specify an existing directory where the database (logbook.duckdb) will be saved.</source>
+        <translation>Veuillez spécifier un répertoire existant où la base de données (logbook.duckdb)sera sauvegardée.</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="515"/>
@@ -9087,7 +9087,7 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../tipsdialog.cpp" line="148"/>
-        <source>&lt;b&gt;Tip #5:&lt;/b&gt;&lt;br&gt;Do you know...&lt;br&gt;You can find the file containing all your log and other information in the logbook.dat file and the klogrc file, containing the KLog config file in the KLog folder by opening the &lt;a href=&quot;#FileOpenKLogFolder&quot;&gt;File-&gt;KLog folder&lt;/a&gt; menu?</source>
+        <source>&lt;b&gt;Tip #5:&lt;/b&gt;&lt;br&gt;Do you know...&lt;br&gt;You can find the file containing all your log and other information in the logbook.duckdb file and the klogrc file, containing the KLog config file in the KLog folder by opening the &lt;a href=&quot;#FileOpenKLogFolder&quot;&gt;File-&gt;KLog folder&lt;/a&gt; menu?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

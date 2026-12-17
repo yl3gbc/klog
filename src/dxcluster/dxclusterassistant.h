@@ -43,7 +43,7 @@ email                : jaime@robles.es
 
 class Awards;
 class World;
-class DataProxy_SQLite;
+class DataProxy_DuckDB;
 class DXAssistantEngine;
 
 // Table model backed by the scored spot list.
@@ -188,7 +188,7 @@ public:
     };
 
     explicit DXClusterAssistant(Awards *_awards, World *_world,
-                                DataProxy_SQLite *_dataProxy,
+                                DataProxy_DuckDB *_dataProxy,
                                 const QString &_parentFunction,
                                 QWidget *parent = nullptr);
     ~DXClusterAssistant();
@@ -298,7 +298,7 @@ private:
 
     Awards *awards;
     World *world;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     DXAssistantEngine *engine;
 
     DXAssistantSpotModel *model;

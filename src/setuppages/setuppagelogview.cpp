@@ -28,7 +28,7 @@
 #include "../utilities.h"
 
 
-SetupPageLogView::SetupPageLogView(DataProxy_SQLite *dp, QWidget *parent) : QWidget(parent)
+SetupPageLogView::SetupPageLogView(DataProxy_DuckDB *dp, QWidget *parent) : QWidget(parent)
 {
        //qDebug() << "SetupPageLogView::SetupPageLogView"  ;
     dataProxy = dp;

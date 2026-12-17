@@ -31,7 +31,7 @@
 #include <QtSql>
 #include <QSqlQuery>
 #include "../updatesatsdata.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 #include "../setuppages/setuppagesatsnew.h"
 
@@ -39,7 +39,7 @@ class SetupPageSats : public QWidget {
     Q_OBJECT
 
 public:
-    SetupPageSats(DataProxy_SQLite *dp, QWidget *parent=nullptr);
+    SetupPageSats(DataProxy_DuckDB *dp, QWidget *parent=nullptr);
     ~SetupPageSats();
     int getSelectedSat();
     void setSelectedSat(const int _i);
@@ -104,7 +104,7 @@ private:
 
     QString arrild, satname, uplink, downlink, modes;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     int selectedSat;
 
     QString defaultStationCallSign, defaultOperators;

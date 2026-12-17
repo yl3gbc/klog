@@ -483,8 +483,8 @@ void SearchWidget::slotSearchBoxTextChanged()
 
 
     if ((theCall.startsWith("1")) || (theCall.startsWith("2")))
-    {   // Fix a bug (or my knowledge of SQLite) to search Strings begining with 1 or 2
-        // sqlite does not understand statements like SELECT call FROM log WHERE call LIKE '%1A%'
+    {   // Calls beginning with 1 or 2 are searched from the start of the call:
+        // a pattern like '%1A%' would be read as a placeholder of the query text.
         aux = theCall + "%";
     }
     else

@@ -56,8 +56,8 @@ class SetupDialog : public QDialog
     Q_OBJECT
 
 public:
-    //SetupDialog(DataProxy_SQLite *dp, const bool _firstTime=true, QWidget *parent = nullptr);
-    SetupDialog(DataProxy_SQLite *dp, World *injectedWorld, QWidget *parent = nullptr);
+    //SetupDialog(DataProxy_DuckDB *dp, const bool _firstTime=true, QWidget *parent = nullptr);
+    SetupDialog(DataProxy_DuckDB *dp, World *injectedWorld, QWidget *parent = nullptr);
     ~SetupDialog();
     void init(const QString &_softwareVersion, const int _page=0, const bool _alreadyConfigured = true);
 
@@ -155,7 +155,7 @@ private:
 
     QStringList bands, modes, logViewFields;
     Locator *locator;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
     Utilities *util;
     // qString windowSize;

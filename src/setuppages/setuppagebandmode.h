@@ -29,7 +29,7 @@
 #include <QSqlQuery>
 #include <QStringList>
 #include <QListWidget>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 
 
@@ -38,7 +38,7 @@ class SetupPageBandMode : public QWidget
     Q_OBJECT
 
 public:
-    SetupPageBandMode(DataProxy_SQLite *dp, QWidget *parent=nullptr);
+    SetupPageBandMode(DataProxy_DuckDB *dp, QWidget *parent=nullptr);
     ~SetupPageBandMode();
 
 
@@ -59,7 +59,7 @@ private:
 
     QListWidget *bandsListWidget, *modesListWidget;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 };
 
 #endif // SETUPPAGEBANDMODE_H

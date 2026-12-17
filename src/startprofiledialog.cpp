@@ -3,8 +3,15 @@
 #include <QDir>
 #include "world.h"
 #include "setupdialog.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
+#include "filemanager.h"
 
+#include <QDebug>
+#include <QStringList>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFile>
+#include <QDate>
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QCheckBox>
@@ -77,7 +84,61 @@ static QString klogngCfgFile()
     return home + QStringLiteral("/klogrc");
 }
 
-StartProfileDialog::StartProfileDialog(ProfileManager *pm_, World *world_, DataProxy_SQLite *dp_, QWidget *parent)
+// A deleted profile must leave nothing behind outside the database either:
+// its own settings folder ~/.klogng/profiles/<CALL>/ is removed, so a profile
+// created later with the same callsign starts clean and the old settings do
+// not come back. The deleted profile is also forgotten as the "last used" and
+// as the active profile.
+static void forgetProfileFiles(const QString &callsign, int id)
+{
+    const QString home     = QDir::homePath() + QStringLiteral("/.klogng");
+    const QString profRoot = home + QStringLiteral("/profiles");
+    const QString call     = callsign.trimmed();
+
+    // Only a plain folder name directly under ~/.klogng/profiles may be removed.
+    const bool plainName = !call.isEmpty()
+            && !call.contains(QLatin1Char('/')) && !call.contains(QLatin1Char('\\'))
+            && !call.contains(QLatin1String(".."));
+
+    // 1. No config may keep pointing to the deleted profile as the one to open.
+    QStringList cfgs;
+    cfgs << home + QStringLiteral("/klogrc");
+    const QStringList subs = QDir(profRoot).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &s : subs)
+        if (!plainName || s.compare(call, Qt::CaseInsensitive) != 0)
+            cfgs << profRoot + QLatin1Char('/') + s + QStringLiteral("/klogrc");
+    for (const QString &cfg : cfgs)
+    {
+        if (!QFile::exists(cfg))
+            continue;
+        QSettings st(cfg, QSettings::IniFormat);
+        if (st.value(QLatin1String(SETT_LAST_PROFILE), -1).toInt() == id)
+        {
+            st.remove(QLatin1String(SETT_LAST_PROFILE));
+            st.setValue(QLatin1String(SETT_OPEN_LAST), false);
+        }
+    }
+
+    if (!plainName)
+        return;
+
+    // 2. If it was the active profile, there is no active profile any more.
+    QFile ap(home + QStringLiteral("/active-profile"));
+    if (ap.exists() && ap.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        const QString n = QString::fromUtf8(ap.readAll()).trimmed();
+        ap.close();
+        if (n.compare(call, Qt::CaseInsensitive) == 0)
+            ap.remove();
+    }
+
+    // 3. Its own settings folder.
+    QDir pdir(profRoot + QLatin1Char('/') + call);
+    if (pdir.exists() && !pdir.removeRecursively())
+        qWarning() << "Could not remove the settings folder" << pdir.absolutePath();
+}
+
+StartProfileDialog::StartProfileDialog(ProfileManager *pm_, World *world_, DataProxy_DuckDB *dp_, QWidget *parent)
     : QDialog(parent), pm(pm_), world(world_), dataProxy(dp_)
 {
     setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
@@ -173,13 +234,15 @@ void StartProfileDialog::openSelected()
 }
 
 #include <QTabWidget>
+#include <QListWidget>
+#include <QComboBox>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QHeaderView>
 
-static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title, World *world, ProfileManager *pm, DataProxy_SQLite *dp)
+static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title, World *world, ProfileManager *pm, DataProxy_DuckDB *dp)
 
 {
     QDialog dlg(parent);
@@ -220,6 +283,8 @@ static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title,
             if (c.isEmpty()) return;
             if (c.endsWith(QStringLiteral("/MM")) || c.endsWith(QStringLiteral("/AM")))
                 return;                       // juras/gaisa stacija - bez DXCC
+            static bool ctyDone = false;
+            if (!ctyDone) { ctyDone = true; if (!world->hasSpecialEntities()) { Utilities u(Q_FUNC_INFO); world->recreate(u.getCTYFile()); } }
             const int cq  = world->getQRZCqz(c);
             const int itu = world->getQRZItuz(c);
             const int dx  = world->getQRZARRLId(c);
@@ -227,9 +292,11 @@ static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title,
             if (cqz.value() == 0 && cq > 0)   cqz.setValue(cq);
             if (ituz.value() == 0 && itu > 0) ituz.setValue(itu);
             if (country.text().trimmed().isEmpty())
-                country.setText(world->getQRZEntityName(c));
+                country.setText(world->getEntityDataFromDXCC(dx).name);
     };
     QObject::connect(&call, &QLineEdit::editingFinished, fillFromCallsign);
+    QObject::connect(&call, &QLineEdit::textEdited, [&call](const QString &t) { const int pos = call.cursorPosition(); call.setText(t.toUpper()); call.setCursorPosition(pos); });
+    call.setText(call.text().toUpper());
     fillFromCallsign();   // uzreiz ari atverot dialogu (tuksiem laukiem)
 
     // Automatiska zonu/DXCC aizpilde pec zimes.
@@ -240,35 +307,92 @@ static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title,
 
     auto *wStationP = new QWidget(&dlg); QWidget &wStation = *wStationP; QFormLayout fs(&wStation);
     fs.addRow(QObject::tr("Callsign:"), &call);
+    auto *scL = new QListWidget(&dlg); scL->setMaximumHeight(60);
+    auto *scAdd = new QPushButton(QObject::tr("Add"), &dlg); auto *scDel = new QPushButton(QObject::tr("Delete"), &dlg);
+    auto *scBtn = new QVBoxLayout; scBtn->addWidget(scAdd); scBtn->addWidget(scDel); scBtn->addStretch();
+    auto *scRow = new QHBoxLayout; scRow->addWidget(scL, 1); scRow->addLayout(scBtn);
+    fs.addRow(QObject::tr("Sub-callsigns:"), scRow);
+    QObject::connect(scAdd, &QPushButton::clicked, [scL]() { auto *it = new QListWidgetItem(scL); it->setFlags(it->flags() | Qt::ItemIsEditable); scL->editItem(it); });
+    QObject::connect(scDel, &QPushButton::clicked, [scL]() { delete scL->takeItem(scL->currentRow()); });
+    auto *fnP=new QLineEdit(&dlg); auto *lnP=new QLineEdit(&dlg);
+    fs.addRow(QObject::tr("First name:"), fnP);
+    fs.addRow(QObject::tr("Last name:"), lnP);
+    auto *onL = new QListWidget(&dlg); onL->setMaximumHeight(72);
+    auto *onAdd = new QPushButton(QObject::tr("Add on-air names"), &dlg); auto *onDel = new QPushButton(QObject::tr("Delete"), &dlg);
+    auto *onBtn = new QVBoxLayout; onBtn->addWidget(onAdd); onBtn->addWidget(onDel); onBtn->addStretch();
+    auto *onRow = new QHBoxLayout; onRow->addWidget(onL, 1); onRow->addLayout(onBtn);
+    fs.addRow(QObject::tr("On-air names:"), onRow);
+    QObject::connect(onAdd, &QPushButton::clicked, [onL]() { auto *it = new QListWidgetItem(onL); it->setFlags(it->flags() | Qt::ItemIsEditable); onL->editItem(it); });
+    QObject::connect(onDel, &QPushButton::clicked, [onL]() { delete onL->takeItem(onL->currentRow()); });
+    auto *logName = new QComboBox(&dlg); logName->addItem(QObject::tr("Real name"));
+    fs.addRow(QObject::tr("Name written to log:"), logName);
+    auto refillLog = [onL, logName]() { const int k = logName->currentIndex(); logName->clear(); logName->addItem(QObject::tr("Real name")); for (int i = 0; i < onL->count(); ++i) logName->addItem(onL->item(i)->text()); logName->setCurrentIndex(k < logName->count() ? qMax(k, 0) : 0); };
+    QObject::connect(onL->model(), &QAbstractItemModel::rowsInserted, refillLog);
+    QObject::connect(onL->model(), &QAbstractItemModel::rowsRemoved, refillLog);
+    QObject::connect(onL->model(), &QAbstractItemModel::dataChanged, refillLog);
     fs.addRow(QObject::tr("Operator name:"), &name);
     fs.addRow(QObject::tr("Operator callsigns:"), &oper);
     fs.addRow(QObject::tr("Locator:"), &grid);
     fs.addRow(QObject::tr("QTH:"), &qth);
+    fs.addRow(QObject::tr("Address 1:"), &a1);
+    fs.addRow(QObject::tr("Address 2:"), &a2);
+    fs.addRow(QObject::tr("Address 3:"), &a3);
+    fs.addRow(QObject::tr("Address 4:"), &a4);
+    fs.addRow(QObject::tr("City:"), &city);
+    fs.addRow(QObject::tr("Postal code:"), &zip);
+    fs.addRow(QObject::tr("Province/State:"), &prov);
+    fs.addRow(QObject::tr("Country:"), &country);
     fs.addRow(QObject::tr("CQ zone:"), &cqz);
     fs.addRow(QObject::tr("ITU zone:"), &ituz);
     fs.addRow(QObject::tr("Note:"), &comment);
     tabs.addTab(&wStation, QObject::tr("Station"));
 
-    auto *wAddrP = new QWidget(&dlg); QWidget &wAddr = *wAddrP; QFormLayout fa(&wAddr);
-    fa.addRow(QObject::tr("Address 1:"), &a1);
-    fa.addRow(QObject::tr("Address 2:"), &a2);
-    fa.addRow(QObject::tr("Address 3:"), &a3);
-    fa.addRow(QObject::tr("Address 4:"), &a4);
-    fa.addRow(QObject::tr("City:"), &city);
-    fa.addRow(QObject::tr("Postal code:"), &zip);
-    fa.addRow(QObject::tr("Province/State:"), &prov);
-    fa.addRow(QObject::tr("Country:"), &country);
-    tabs.addTab(&wAddr, QObject::tr("Address"));
 
     auto *wRigP = new QWidget(&dlg); QWidget &wRig = *wRigP; QFormLayout fr(&wRig);
-    fr.addRow(QObject::tr("Rig 1:"), &r1);
-    fr.addRow(QObject::tr("Rig 2:"), &r2);
-    fr.addRow(QObject::tr("Rig 3:"), &r3);
-    fr.addRow(QObject::tr("Antenna 1:"), &n1);
-    fr.addRow(QObject::tr("Antenna 2:"), &n2);
-    fr.addRow(QObject::tr("Antenna 3:"), &n3);
+    auto *hfRig = new QLineEdit(&dlg); fr.addRow(QObject::tr("HF transceiver:"), hfRig);
+    auto *hfCov = new QComboBox(&dlg); hfCov->addItems({QStringLiteral("HF"), QStringLiteral("HF-UKV")}); fr.addRow(QObject::tr("Covers:"), hfCov);
+    const QStringList bn = dp ? dp->getBandNames() : QStringList();
+    auto *bFrom = new QComboBox(&dlg); auto *bTo = new QComboBox(&dlg); bFrom->addItems(bn); bTo->addItems(bn);
+    auto *bRow = new QHBoxLayout; bRow->addWidget(bFrom); bRow->addWidget(bTo); fr.addRow(QObject::tr("Bands from / to:"), bRow); fr.setRowVisible(bRow, false);
+    QObject::connect(hfCov, &QComboBox::currentIndexChanged, [&fr, bRow](int i) { fr.setRowVisible(bRow, i == 1); });
+    auto *ukL = new QListWidget(&dlg); ukL->setMaximumHeight(72);
+    auto *ukAdd = new QPushButton(QObject::tr("Add"), &dlg); auto *ukDel = new QPushButton(QObject::tr("Delete"), &dlg);
+    auto *ukBtn = new QVBoxLayout; ukBtn->addWidget(ukAdd); ukBtn->addWidget(ukDel); ukBtn->addStretch();
+    auto *ukRow = new QHBoxLayout; ukRow->addWidget(ukL, 1); ukRow->addLayout(ukBtn);
+    fr.addRow(QObject::tr("VHF/UHF transceivers:"), ukRow);
+    QObject::connect(ukAdd, &QPushButton::clicked, [ukL]() { auto *it = new QListWidgetItem(ukL); it->setFlags(it->flags() | Qt::ItemIsEditable); ukL->editItem(it); });
+    QObject::connect(ukDel, &QPushButton::clicked, [ukL]() { delete ukL->takeItem(ukL->currentRow()); });
+    r1.hide();
+    r2.hide();
+    r3.hide();
+    auto addList = [&dlg, &fr](const QString &label) {
+        auto *l = new QListWidget(&dlg); l->setMaximumHeight(72);
+        auto *ad = new QPushButton(QObject::tr("Add"), &dlg); auto *de = new QPushButton(QObject::tr("Delete"), &dlg);
+        auto *bt = new QVBoxLayout; bt->addWidget(ad); bt->addWidget(de); bt->addStretch();
+        auto *rw = new QHBoxLayout; rw->addWidget(l, 1); rw->addLayout(bt); fr.addRow(label, rw);
+        QObject::connect(ad, &QPushButton::clicked, [l]() { auto *it = new QListWidgetItem(l); it->setFlags(it->flags() | Qt::ItemIsEditable); l->editItem(it); });
+        QObject::connect(de, &QPushButton::clicked, [l]() { delete l->takeItem(l->currentRow()); });
+        return rw; };
+    addList(QObject::tr("HF antennas:")); auto *ukAntRow = addList(QObject::tr("VHF/UHF antennas:"));
+    auto ukVis = [&fr, ukAntRow, hfCov, ukL]() { fr.setRowVisible(ukAntRow, hfCov->currentIndex() == 1 || ukL->count() > 0); };
+    ukVis(); QObject::connect(hfCov, &QComboBox::currentIndexChanged, ukVis);
+    QObject::connect(ukL->model(), &QAbstractItemModel::rowsInserted, ukVis); QObject::connect(ukL->model(), &QAbstractItemModel::rowsRemoved, ukVis);
+    n1.hide();
+    n2.hide();
+    n3.hide();
     fr.addRow(QObject::tr("Power:"), &pwr);
     tabs.addTab(&wRig, QObject::tr("Equipment"));
+    auto *svT = new QTableWidget(7, 4, &dlg);
+    svT->setHorizontalHeaderLabels({QObject::tr("Service"), QObject::tr("Use"), QObject::tr("User"), QObject::tr("Password")});
+    const QStringList svN = {QStringLiteral("ClubLog"), QStringLiteral("QRZ"), QStringLiteral("eQSL"), QStringLiteral("LoTW"), QStringLiteral("HamQTH"), QStringLiteral("HRD Log"), QObject::tr("Paper")};
+    for (int r = 0; r < svN.size(); ++r) {
+        auto *nm = new QTableWidgetItem(svN.at(r)); nm->setFlags(Qt::ItemIsEnabled); svT->setItem(r, 0, nm);
+        auto *us = new QTableWidgetItem(); us->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable); us->setCheckState(Qt::Unchecked); svT->setItem(r, 1, us);
+        auto *un = new QTableWidgetItem(); svT->setItem(r, 2, un);
+        if (r < 6) { auto *pw = new QLineEdit(svT); pw->setEchoMode(QLineEdit::Password); svT->setCellWidget(r, 3, pw); } else un->setFlags(Qt::NoItemFlags);
+    }
+    svT->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); svT->verticalHeader()->hide();
+    tabs.addTab(svT, QObject::tr("Services"));
 
     // --- Klubi ---
     auto *wClub = new QWidget(&dlg);
@@ -322,6 +446,20 @@ static bool editProfileDialog(QWidget *parent, Profile &p, const QString &title,
     clubBtns->addWidget(addClub);
     clubBtns->addWidget(delClub);
     clubBtns->addWidget(findClub);
+    auto *logoClub = new QPushButton(QObject::tr("Logo..."), wClub);
+    QObject::connect(logoClub, &QPushButton::clicked, [clubTable, wClub]() {
+        const int r = clubTable->currentRow();
+        if (r < 0 || !clubTable->item(r, 0)) return;
+        const QString fn = QFileDialog::getOpenFileName(wClub, QObject::tr("Club logo"), QString(), QObject::tr("Images (*.png *.jpg *.jpeg *.gif)"));
+        if (fn.isEmpty()) return;
+        QFile f(fn);
+        if (f.size() > 65536 || !f.open(QIODevice::ReadOnly)) { QMessageBox::warning(wClub, QObject::tr("KLog - Clubs"), QObject::tr("The logo must be an image of at most 64 KB.")); return; }
+        const QByteArray ba = f.readAll(); QPixmap px;
+        if (!px.loadFromData(ba)) return;
+        clubTable->item(r, 0)->setIcon(QIcon(px.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        clubTable->item(r, 0)->setData(Qt::UserRole, ba);
+    });
+    clubBtns->addWidget(logoClub);
     clubBtns->addStretch();
     auto *clubLay = new QVBoxLayout(wClub);
     clubLay->addWidget(clubTable, 1);
@@ -425,14 +563,88 @@ void StartProfileDialog::deleteSelected()
     if (id < 0) return;
     const Profile p = pm->getProfile(id);
     const int n = pm->qsoCount(id);
-    if (QMessageBox::question(this, tr("Delete profile?"),
-            tr("Delete profile %1 (%2 QSOs)?").arg(p.callsign).arg(n))
-        != QMessageBox::Yes)
+    bool deleteQsos = false;
+    if (n > 0)
+    {
+        // The profile has QSOs: ask whether they have to be saved first.
+        // Two answers only. "Yes" is the default and also the Esc answer: it
+        // opens the save dialog, and cancelling that dialog deletes nothing.
+        QMessageBox box(QMessageBox::Question, tr("Delete profile?"),
+                        tr("Profile %1 contains %2 QSOs.\n\nDo the QSOs have to be saved?")
+                            .arg(p.callsign).arg(n),
+                        QMessageBox::NoButton, this);
+        QPushButton *saveBtn = box.addButton(tr("Yes, save the QSOs to a file first"),
+                                             QMessageBox::AcceptRole);
+        QPushButton *dropBtn = box.addButton(tr("No, delete the profile and all its QSOs"),
+                                             QMessageBox::DestructiveRole);
+        box.setDefaultButton(saveBtn);
+        box.setEscapeButton(saveBtn);
+        box.exec();
+        if (box.clickedButton() == saveBtn)
+        {
+            // Nothing is deleted unless the QSOs were really saved.
+            if (!saveProfileQsos(p, n))
+                return;
+        }
+        else if (box.clickedButton() != dropBtn)
+            return;
+        deleteQsos = true;
+    }
+    else if (QMessageBox::question(this, tr("Delete profile?"),
+                 tr("Delete profile %1 (%2 QSOs)?").arg(p.callsign).arg(n))
+             != QMessageBox::Yes)
         return;
     QString err;
-    if (!pm->deleteProfile(id, &err))
+    if (pm->deleteProfile(id, &err, deleteQsos))
+        forgetProfileFiles(p.callsign, id);
+    else
         QMessageBox::warning(this, tr("Cannot delete"), err);
     reload();
+}
+
+bool StartProfileDialog::saveProfileQsos(const Profile &p, int n)
+{
+    if (!world || !dataProxy)
+        return false;
+
+    QString safeCall = p.callsign;
+    safeCall.replace(QLatin1Char('/'), QLatin1Char('_'));
+    const QString suggested = QDir::homePath() + QLatin1Char('/') + safeCall
+                              + QLatin1Char('-')
+                              + QDate::currentDate().toString(QStringLiteral("yyyyMMdd"))
+                              + QStringLiteral(".adi");
+    QString fileName = QFileDialog::getSaveFileName(this,
+            tr("Save the QSOs of profile %1").arg(p.callsign), suggested,
+            tr("ADIF files (*.adi *.adif)"));
+    if (fileName.isEmpty())
+        return false;                    // cancelled: the profile stays untouched
+    if (QFileInfo(fileName).suffix().isEmpty())
+        fileName += QStringLiteral(".adi");
+
+    // The same ADIF export that KLog uses everywhere else.
+    bool exported = false;
+    {
+        FileManager fm(dataProxy, world);
+        fm.init();
+        const QList<int> ids = pm->qsoIds(p.id);
+        exported = !ids.isEmpty() && fm.adifQSOsExport(fileName, QString(), ids, ModeADIF);
+    }
+
+    // Check the file before anything is deleted: it must hold every QSO.
+    int written = 0;
+    if (exported)
+    {
+        QFile f(fileName);
+        if (f.open(QIODevice::ReadOnly))
+            written = f.readAll().toUpper().count("<EOR>");
+    }
+    if (!exported || written != n)
+    {
+        QMessageBox::warning(this, tr("Cannot delete"),
+            tr("The QSOs could not be saved to the file, so the profile was not deleted."));
+        return false;
+    }
+    return true;
 }
 
 #include <QSqlQuery>
@@ -504,15 +716,15 @@ static int lognumberForProfile(ProfileManager *pm, int profileId)
     // logs ieraksta nav (jauns profils) - izveidojam
     q.prepare(QStringLiteral(
         "INSERT INTO logs (logdate, stationcall, logtype, logtypen) "
-        "VALUES (:d, :c, 'DX', 1)"));
+        "VALUES (:d, :c, 'DX', 1) RETURNING id"));
     q.bindValue(QStringLiteral(":d"), QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
     q.bindValue(QStringLiteral(":c"), p.callsign);
-    if (q.exec())
-        return q.lastInsertId().toInt();
+    if (q.exec() && q.next())
+        return q.value(0).toInt();
     return -1;
 }
 
-int StartProfileDialog::chooseProfileOnStartup(ProfileManager *pm, World *world, DataProxy_SQLite *dp, QWidget *parent)
+int StartProfileDialog::chooseProfileOnStartup(ProfileManager *pm, World *world, DataProxy_DuckDB *dp, QWidget *parent)
 {
     qApp->setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
     QPalette lp;

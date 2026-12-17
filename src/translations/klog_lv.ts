@@ -1243,150 +1243,150 @@ Vai vēlaties mēģināt vēlreiz?</translation>
     </message>
 </context>
 <context>
-    <name>DataProxy_SQLite</name>
+    <name>DataProxy_DuckDB</name>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="319" />
+        <location filename="../dataproxy_duckdb.cpp" line="319" />
         <source>Software version in DB is null</source>
         <translation>Programmatūras versija DB ir nulle</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="319" />
+        <location filename="../dataproxy_duckdb.cpp" line="319" />
         <source>Query didn't failed</source>
         <translation>Vaicājums neizdevās</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5307" />
+        <location filename="../dataproxy_duckdb.cpp" line="5307" />
         <source>Aircraft Scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Lidmašīnu izkliede</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5311" />
+        <location filename="../dataproxy_duckdb.cpp" line="5311" />
         <source>Aurora</source>
         <translation>Aurora</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5315" />
+        <location filename="../dataproxy_duckdb.cpp" line="5315" />
         <source>Aurora-E</source>
         <translation>Aurora-E</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5319" />
+        <location filename="../dataproxy_duckdb.cpp" line="5319" />
         <source>Back scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Atpakaļizkliede</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5323" />
+        <location filename="../dataproxy_duckdb.cpp" line="5323" />
         <source>Earth-Moon-Earth</source>
         <translation>Zeme-Mēness-Zeme</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5327" />
+        <location filename="../dataproxy_duckdb.cpp" line="5327" />
         <source>Sporadic E</source>
         <translation>Sporādisks E</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5331" />
+        <location filename="../dataproxy_duckdb.cpp" line="5331" />
         <source>Field Aligned Irregularities</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Laukā izlīdzinātie pārkāpumi</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5335" />
+        <location filename="../dataproxy_duckdb.cpp" line="5335" />
         <source>F2 Reflection</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>F2 Atspulgs</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5339" />
+        <location filename="../dataproxy_duckdb.cpp" line="5339" />
         <source>Internet-assisted</source>
         <translation>Ar interneta palīdzību</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5343" />
+        <location filename="../dataproxy_duckdb.cpp" line="5343" />
         <source>Ionoscatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Jonu izkliede</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5347" />
+        <location filename="../dataproxy_duckdb.cpp" line="5347" />
         <source>Meteor scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Meteoru izkliede</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5351" />
+        <location filename="../dataproxy_duckdb.cpp" line="5351" />
         <source>Terrestrial or atmospheric repeater or transponder</source>
         <translation>Virszemes vai atmosfēras atkārtotājs vai retranslators</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5355" />
+        <location filename="../dataproxy_duckdb.cpp" line="5355" />
         <source>Rain scatter</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Lietus izkliedē</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5359" />
+        <location filename="../dataproxy_duckdb.cpp" line="5359" />
         <source>Satellite</source>
         <translation>Satelīts</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5363" />
+        <location filename="../dataproxy_duckdb.cpp" line="5363" />
         <source>Trans-equatorial</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Transekvatoriāls</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5367" />
+        <location filename="../dataproxy_duckdb.cpp" line="5367" />
         <source>Tropospheric ducting</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Troposfēras kanāli</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="5371" />
+        <location filename="../dataproxy_duckdb.cpp" line="5371" />
         <source />
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6068" />
+        <location filename="../dataproxy_duckdb.cpp" line="6068" />
         <source>Bureau</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Birojs</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6072" />
+        <location filename="../dataproxy_duckdb.cpp" line="6072" />
         <source>Direct</source>
         <translation>Tieša</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6076" />
+        <location filename="../dataproxy_duckdb.cpp" line="6076" />
         <source>Electronic</source>
         <translation>Elektroniskā</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="6080" />
+        <location filename="../dataproxy_duckdb.cpp" line="6080" />
         <source>Manager</source>
         <comment>Common term in hamradio, do not translate if not sure</comment>
         <translation>Menedžeris</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8820" />
+        <location filename="../dataproxy_duckdb.cpp" line="8820" />
         <source>KLog - Invalid call detected</source>
         <translation>KLog — konstatēts nederīgs izsaukumasignals</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8826" />
+        <location filename="../dataproxy_duckdb.cpp" line="8826" />
         <source>An empty callsign has been detected. Do you want to export this QSO anyway (click on Yes) or remove the field from the exported ADIF record?</source>
         <translation>Ir konstatēts tukšs izsaukuma signāls. Vai tomēr vēlaties eksportēt šo QSO (noklikšķināt uz Jā) vai noņemt lauku no eksportētā ADIF ieraksta?</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8830" />
+        <location filename="../dataproxy_duckdb.cpp" line="8830" />
         <source>An invalid callsign has been detected %1. Do you want to export this callsign anyway (click on Yes) or remove the call from the exported log?</source>
         <translation>Ir konstatēts nederīgs izsaukuma signāls %1. Vai tomēr vēlaties eksportēt šo izsaukuma signālu (noklikšķināt uz Jā) vai noņemt zvanu no eksportētā žurnāla?</translation>
     </message>
     <message>
-        <location filename="../dataproxy_sqlite.cpp" line="8834" />
+        <location filename="../dataproxy_duckdb.cpp" line="8834" />
         <source>Exporting wrong calls may create problems in the applications you are potentially importing this logfile to. It may, however, be a good callsign that is wrongly identified by KLog as not valid.</source>
         <translation>Nepareizu zvanu eksportēšana var radīt problēmas lietojumprogrammās, kurās, iespējams, importējat šo žurnālfailu. Tomēr tas var būt labs izsaukuma signāls, ko KLog nepareizi identificē kā nederīgu.</translation>
     </message>
@@ -5169,14 +5169,14 @@ Frekvence nav radioamatieru diapazonā!</translation>
         <location filename="../database/database.cpp" line="1048" />
         <source>The process to upgrade is:
 - Using an old KLog version export your log to ADIF.
-- Remove your logbook.dat file from your KLog folder.
+- Remove your logbook.duckdb file from your KLog folder.
 - Install the new KLog version.
 - Import your ADIF file.
 
 KLog will finish when you click on OK.</source>
         <translation>Atjaunināšanas process:
 - Ar veco KLog versiju eksportējiet žurnālu uz ADIF.
-- Izdzēsiet failu logbook.dat no KLog mapes.
+- Izdzēsiet failu logbook.duckdb no KLog mapes.
 - Instalējiet jauno KLog versiju.
 - Importējiet ADIF failu.
 
@@ -5342,7 +5342,7 @@ KLog beigs darbu, kad nospiedīsiet OK.</translation>
     <message>
         <location filename="../startprofiledialog.cpp" line="245" />
         <source>Locator:</source>
-        <translation>Lokators:</translation>
+        <translation>QTH locator:</translation>
     </message>
     <message>
         <location filename="../startprofiledialog.cpp" line="246" />
@@ -5468,7 +5468,15 @@ KLog beigs darbu, kad nospiedīsiet OK.</translation>
     <message>
         <location filename="../startprofiledialog.cpp" line="280" />
         <source>Add</source>
-        <translation>Vissi</translation>
+        <translation>Pievienot</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Dzēst</translation>
+    </message>
+    <message>
+        <source>Add on-air names</source>
+        <translation>Pievienot radiovārdus</translation>
     </message>
     <message>
         <location filename="../startprofiledialog.cpp" line="281" />
@@ -7688,8 +7696,8 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="147" />
-        <source>This is the directory where the database (logbook.dat) will be saved.</source>
-        <translation>Šī ir mape, kurā tiks saglabāta datubāze (logbook.dat).</translation>
+        <source>This is the directory where the database (logbook.duckdb) will be saved.</source>
+        <translation>Šī ir mape, kurā tiks saglabāta datubāze (logbook.duckdb).</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="148" />
@@ -7768,13 +7776,13 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="488" />
-        <source>This is the directory where DB (logbook.dat) will be saved.</source>
-        <translation>Šī ir mape, kurā tiks saglabāta datubāze (logbook.dat).</translation>
+        <source>This is the directory where DB (logbook.duckdb) will be saved.</source>
+        <translation>Šī ir mape, kurā tiks saglabāta datubāze (logbook.duckdb).</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="494" />
-        <source>Please specify an existing directory where the database (logbook.dat) will be saved.</source>
-        <translation>Lūdzu, norādiet esošu mapi, kurā tiks saglabāta datubāze (logbook.dat).</translation>
+        <source>Please specify an existing directory where the database (logbook.duckdb) will be saved.</source>
+        <translation>Lūdzu, norādiet esošu mapi, kurā tiks saglabāta datubāze (logbook.duckdb).</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagemisc.cpp" line="515" />
@@ -8831,7 +8839,7 @@ The log will not be opened.</source>
         <location filename="../startprofiledialog.cpp" line="100" />
         <location filename="../startprofiledialog.cpp" line="403" />
         <source>New profile</source>
-        <translation>Jauns profils</translation>
+        <translation>Izveidot jaunu profilu</translation>
     </message>
     <message>
         <location filename="../startprofiledialog.cpp" line="101" />
@@ -8875,13 +8883,55 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../startprofiledialog.cpp" line="429" />
-        <source>Delete profile %1 (%2 QSOs)?</source>
-        <translation>Dzēst profilu %1 (%2 QSO)?</translation>
+        <source>Delete profile %1 with all its settings?
+
+This cannot be undone.</source>
+        <translation>Dzēst profilu %1 ar visiem iestatījumiem?
+
+To nevar atsaukt.</translation>
     </message>
     <message>
         <location filename="../startprofiledialog.cpp" line="434" />
         <source>Cannot delete</source>
         <translation>Nevar dzēst</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>Delete profile %1 with all its settings and its %2 QSOs?
+
+This cannot be undone.
+
+Do you want to save the QSOs first?</source>
+        <translation>Dzēst profilu %1 ar visiem iestatījumiem un tā %2 QSO?
+
+To nevar atsaukt.
+
+Vai vispirms saglabāt QSO?</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>Yes, save the QSOs</source>
+        <translation>Jā, saglabāt QSO</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>No, delete the profile and its QSOs now</source>
+        <translation>Nē, dzēst profilu un tā QSO tūlīt</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>Save the QSOs of profile %1</source>
+        <translation>Saglabāt profila %1 QSO</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>ADIF files (*.adi *.adif)</source>
+        <translation>ADIF faili (*.adi *.adif)</translation>
+    </message>
+    <message>
+        <location filename="../startprofiledialog.cpp" line="440" />
+        <source>The QSOs could not be saved to the file, so the profile was not deleted.</source>
+        <translation>QSO neizdevās saglabāt failā, tāpēc profils netika dzēsts.</translation>
     </message>
 </context>
 <context>
@@ -9656,8 +9706,8 @@ The log will not be opened.</source>
     </message>
     <message>
         <location filename="../tipsdialog.cpp" line="148" />
-        <source>&lt;b&gt;Tip #5:&lt;/b&gt;&lt;br&gt;Do you know...&lt;br&gt;You can find the file containing all your log and other information in the logbook.dat file and the klogrc file, containing the KLog config file in the KLog folder by opening the &lt;a href="#FileOpenKLogFolder"&gt;File-&gt;KLog folder&lt;/a&gt; menu?</source>
-        <translation>&lt;b&gt;Padoms #5:&lt;/b&gt;&lt;br&gt;Vai zināt...&lt;br&gt;Failu ar visu jūsu žurnālu un citu informāciju (logbook.dat) un KLog konfigurācijas failu (klogrc) varat atrast KLog mapē, atverot izvēlni &lt;a href="#FileOpenKLogFolder"&gt;Fails-&gt;KLog mape&lt;/a&gt;?</translation>
+        <source>&lt;b&gt;Tip #5:&lt;/b&gt;&lt;br&gt;Do you know...&lt;br&gt;You can find the file containing all your log, profiles and settings in the logbook.duckdb file in the KLog folder by opening the &lt;a href="#FileOpenKLogFolder"&gt;File-&gt;KLog folder&lt;/a&gt; menu?</source>
+        <translation>&lt;b&gt;Padoms #5:&lt;/b&gt;&lt;br&gt;Vai zināt...&lt;br&gt;Failu ar visu jūsu žurnālu, profiliem un iestatījumiem (logbook.duckdb) varat atrast KLog mapē, atverot izvēlni &lt;a href="#FileOpenKLogFolder"&gt;Fails-&gt;KLog mape&lt;/a&gt;?</translation>
     </message>
     <message>
         <location filename="../tipsdialog.cpp" line="154" />

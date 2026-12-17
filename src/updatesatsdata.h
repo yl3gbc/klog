@@ -30,22 +30,22 @@
 #include <QProgressDialog>
 #include <QFileDialog>
 #include "utilities.h"
-#include "dataproxy_sqlite.h"
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
+#include "dataproxy_duckdb.h"
 
 class UpdateSatsData : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit UpdateSatsData(DataProxy_SQLite *dp, QObject *parent = nullptr);
+    explicit UpdateSatsData(DataProxy_DuckDB *dp, QObject *parent = nullptr);
     ~UpdateSatsData();
     bool readSatDataFile();
     bool satDataFileRead(const QString& tfileName);
 
 private:
     Utilities *util;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
 
 signals:
     void satsUpdatedSignal(const bool _p);

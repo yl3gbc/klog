@@ -36,16 +36,16 @@
 #include "../locator.h"
 #include "../utilities.h"
 #include "../adif.h"
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../qso.h"
-//#include "dataproxy_sqlite.h"
+//#include "dataproxy_duckdb.h"
 
 class MainWindowMyDataTab : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit MainWindowMyDataTab(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    explicit MainWindowMyDataTab(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~MainWindowMyDataTab();
 
     QSO getQSOData(QSO _qso);
@@ -138,7 +138,7 @@ private:
 
     QPalette palRed, palBlack, palWhite; // To paint Text in red or black(normal)
     Locator *locator;
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
     bool modify;
     QString my_rig, my_sota, my_antenna, my_vucc_grids, my_pota_ref, my_sig, my_sig_info, my_wwff_ref;

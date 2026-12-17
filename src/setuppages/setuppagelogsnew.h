@@ -31,7 +31,7 @@
 #include <QDialog>
 #include <QtWidgets>
 #include <QSqlQuery>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 #include "../utilities.h"
 
 //TODO: Read the data when the user clicks the OK button
@@ -43,7 +43,7 @@ class SetupPageLogsNew : public QDialog
 
 public:
     //SetupPageLogsNew(QWidget *parent = 0);
-    SetupPageLogsNew(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    SetupPageLogsNew(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     ~SetupPageLogsNew();
     void setEditing(const bool b);
     void setStationCallSign(const QString &_st);
@@ -69,7 +69,7 @@ private:
     void clear();
 
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Utilities *util;
 
     QDateEdit *dateEdit;

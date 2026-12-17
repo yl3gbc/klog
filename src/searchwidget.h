@@ -30,7 +30,7 @@
 //
 #include <QWidget>
 #include <QtWidgets>
-#include "dataproxy_sqlite.h"
+#include "dataproxy_duckdb.h"
 #include "awards.h"
 #include "world.h"
 #include "utilities.h"
@@ -138,7 +138,7 @@ private:
     QString mainStationCallsign;
     QString lastSearch;
 
-    DataProxy_SQLite *dataProxy;
+    DataProxy_DuckDB *dataProxy;
     Awards *awards;
     //World *world;
     Utilities *util;

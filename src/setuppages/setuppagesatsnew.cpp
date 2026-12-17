@@ -30,7 +30,7 @@
 #include "setuppagesatsnew.h"
 
 
-SetupPageSatsNew::SetupPageSatsNew(DataProxy_SQLite *dp, QWidget *parent)
+SetupPageSatsNew::SetupPageSatsNew(DataProxy_DuckDB *dp, QWidget *parent)
 {
        //qDebug() << "SetupPageSatsNew::SetupPageSatsNew"  ;
     Q_UNUSED(parent);

@@ -28,7 +28,7 @@
 #include <QWidget>
 #include <QtWidgets>
 #include <QtDebug>
-#include "../dataproxy_sqlite.h"
+#include "../dataproxy_duckdb.h"
 
 class StatsGeneralChartWidget : public QWidget
 {
@@ -36,7 +36,7 @@ class StatsGeneralChartWidget : public QWidget
 
 public:
     StatsGeneralChartWidget();
-    StatsGeneralChartWidget(DataProxy_SQLite *dp, QWidget *parent = nullptr);
+    StatsGeneralChartWidget(DataProxy_DuckDB *dp, QWidget *parent = nullptr);
     virtual void prepareChart(const int _log=-1);
 
 private:

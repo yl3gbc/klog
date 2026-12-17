@@ -510,7 +510,7 @@ int eLogClubLog::deleteQSO(QStringList _qso)
       //qDebug()<< "eLogClubLog::deleteQSO: email = " << email;
       //qDebug()<< "eLogClubLog::deleteQSO: Pass = " << pass;
 
-    // email, password, callsign, dxcall, datetime (sqlite format, not ADIF), bandid (only the number, not ADIF), api
+    // email, password, callsign, dxcall, datetime (database format, not ADIF), bandid (only the number, not ADIF), api
     if (_qso.length()!=18)
     {
         return -1;

@@ -28,28 +28,31 @@ entire configuration in a single step.
   - CQ and ITU zones and the country fill in automatically from the
     callsign prefix; /MM and /AM are excluded on purpose, since a
     maritime or aeronautical mobile station belongs to no DXCC entity
-  - A profile holding QSOs cannot be deleted
-  - Migration from the existing log table happens automatically on first
-    run and is idempotent
+  - Deleting a profile first asks whether the QSOs of the station are to
+    be saved (and where, as an ADIF file). If they are, the profile is
+    deleted after the file is checked; if not, it is deleted at once and
+    for good: the profile, its settings, its QSOs (the callsign and its
+    sub-callsigns such as /P) and everything the program kept in memory
+    about it. A profile created later with the same callsign starts empty.
 
 
-SEPARATE CONFIGURATION PER PROFILE
+SEPARATE SETTINGS PER PROFILE
 
-Each profile keeps its own configuration file in
-~/.klogng/profiles/<CALLSIGN>/klogrc. Nothing is shared, so settings can
-never leak from one callsign to another - including settings not yet
-thought of.
+The settings of KLogNG are in the DuckDB logbook (~/.klogng/logbook.duckdb,
+table "settings"), one set per profile. There is no klogrc file, no
+profile folder and no other settings file. Nothing is shared, so settings
+can never leak from one callsign to another - including settings not yet
+thought of. The place of the logbook itself is fixed (it cannot be a setting
+that is stored inside the logbook).
 
 eLog accounts are part of the profile: ClubLog, QRZ.com, eQSL and LoTW
 each have their own credentials per callsign.
 
 
-NEW QSOs
+QSOs AND PROFILES
 
-Profile assignment happens through an SQLite trigger rather than in the
-application code, so it works identically for manual entry, ADIF import
-and QSOs arriving over UDP from WSJT-X or JTDX - without touching any
-existing code path.
+A QSO does not belong to a profile: the table "log" holds no profile or
+variant column. The profile only decides which settings the program uses.
 
 
 GRAYLINE MAP

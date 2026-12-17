@@ -26,12 +26,11 @@
 //#include <QDebug>
 #include "awards.h"
 
-Awards::Awards(DataProxy_SQLite *dp, World *injectedWorld, const QString &_parentFunction)
+Awards::Awards(DataProxy_DuckDB *dp, World *injectedWorld, const QString &_parentFunction)
 {
     Q_UNUSED(_parentFunction);
   //qDebug() << "Awards::Awards- from: " << _parentFunction;
     dataProxy = dp;
-    // qSqlDatabase db = QSqlDatabase::database("QSQLITE");
     //world = new World(dataProxy, Q_FUNC_INFO);
     world = injectedWorld;
 
@@ -208,11 +207,11 @@ int Awards::getWAZWorked(const int _logNumber, const QList<int> &modeIds)
     QString stringQuery;
     if (dataProxy->doesThisLogExist(_logNumber))
     {
-        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz!='' AND cqz>'0' AND cqz<'41' AND lognumber='%1'%2)").arg(_logNumber).arg(modeFilter);
+        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz>0 AND cqz<41 AND lognumber='%1'%2)").arg(_logNumber).arg(modeFilter);
     }
     else
     {
-        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz!='' AND cqz>'0' AND cqz<'41'%1)").arg(modeFilter);
+        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz>0 AND cqz<41%1)").arg(modeFilter);
     }
 
     bool sqlOK = query.exec(stringQuery);
@@ -257,11 +256,11 @@ int Awards::getWAZConfirmed(const int _logNumber, const QList<int> &modeIds)
     //Usar la siguiente para el confirmed
     if (dataProxy->doesThisLogExist(_logNumber))
     {
-        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz!='' AND cqz>'0' AND cqz<'41' AND (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y') AND lognumber='%1'%2)").arg(_logNumber).arg(modeFilter);
+        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz>0 AND cqz<41 AND (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y') AND lognumber='%1'%2)").arg(_logNumber).arg(modeFilter);
     }
     else
     {
-        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz!='' AND cqz>'0' AND cqz<'41' AND (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y')%1)").arg(modeFilter);
+        stringQuery = QString("SELECT COUNT (cqz) FROM (SELECT DISTINCT cqz FROM log WHERE cqz>0 AND cqz<41 AND (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y')%1)").arg(modeFilter);
     }
 
     bool sqlOK = query.exec(stringQuery);
@@ -601,11 +600,11 @@ bool Awards::updateDXCCStatus(const int _logNumber)
     // never matched at all, always reporting "needed". See klog#1121.
     if (_logNumber>=0)
     {
-        stringQuery = QString("SELECT dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd, lognumber, MIN(id) as id FROM log WHERE lognumber = :lognumber GROUP BY dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd ORDER BY dxcc;");
+        stringQuery = QString("SELECT dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd, MIN(lognumber) AS lognumber, MIN(id) as id FROM log WHERE lognumber = :lognumber GROUP BY dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd ORDER BY dxcc;");
     }
     else
     {
-        stringQuery = QString("SELECT dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd, lognumber, MIN(id) as id FROM log GROUP BY dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd ORDER BY dxcc;");
+        stringQuery = QString("SELECT dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd, MIN(lognumber) AS lognumber, MIN(id) as id FROM log GROUP BY dxcc, bandid, submode, qsl_rcvd, lotw_qsl_rcvd ORDER BY dxcc;");
     }
     if (_logNumber>=0)
     {
