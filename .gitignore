@@ -340,3 +340,6 @@ tests/tst_qsodatacache/resources.qrc.depends
 src/macOSDeploy-M.sh
 Testing/*
 .dev-notes/
+
+# Build directory of devscripts/compile_and_run_tests.sh
+build-tests/

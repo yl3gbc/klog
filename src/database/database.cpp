@@ -1699,10 +1699,9 @@ bool DataBase::rollbackTransaction()
 
 void DataBase::queryErrorManagement(const QString &_functionFailed, const QString &errorCodeS, const QString &_nativeError, const QString &_failedQuery)
 {
-    Q_UNUSED(_functionFailed);
-    Q_UNUSED(errorCodeS);
-    Q_UNUSED(_nativeError);
-    Q_UNUSED(_failedQuery);
+    // Errors must not be silently discarded: at least they are shown in the console
+    qWarning().noquote() << "KLog DB error in" << _functionFailed << "-" << _nativeError
+                         << "(" << errorCodeS << ") - Query:" << _failedQuery;
     //qDebug() << Q_FUNC_INFO << ": constrid    : " << QString::number(constrid) ;
     //qDebug() << Q_FUNC_INFO << ": Function    : " << _functionFailed ;
     //qDebug() << Q_FUNC_INFO << ": Native      : " << _nativeError ;

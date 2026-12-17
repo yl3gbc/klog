@@ -61,6 +61,9 @@
         <location filename="../aboutdialog.cpp" line="106" />
         <source>KLogNG modernization</source>
         <translation>KLogNG modernizācija</translation>
+        <location filename="../aboutdialog.cpp" line="124"/>
+        <source>If KLog is still not in your language and you want to help us, you are welcome to contact us through the &lt;a href=https://t.me/klogdevel&gt;KLog-devel telegram group&lt;/a&gt;!</source>
+        <translation>Ja KLog joprojām nav jūsu valodā un vēlaties mums palīdzēt, sazinieties ar mums, izmantojot &lt;a href=https://t.me/klogdevel&gt;KLog-devel Telegram grupu&lt;/a&gt;!</translation>
     </message>
     <message>
         <location filename="../aboutdialog.cpp" line="126" />
@@ -7347,7 +7350,7 @@ Ja ports nav norādīts, pēc noklusējuma tiks lietots 41112:</translation>
     <message>
         <location filename="../setuppages/setuppagehamlib.cpp" line="229" />
         <source>Serial</source>
-        <translation type="unfinished">Kārtas numurs</translation>
+        <translation>Kārtas numurs</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagehamlib.cpp" line="230" />
@@ -7992,12 +7995,12 @@ Tas var būt tāpēc, ka importējamajam failam nav pareizā formāta.</translat
     <message>
         <location filename="../setuppages/setuppagesatsnew.cpp" line="50" />
         <source>UpLink</source>
-        <translation type="unfinished">Augšupsaite</translation>
+        <translation>Augšupsaite</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagesatsnew.cpp" line="51" />
         <source>DownLink</source>
-        <translation type="unfinished">Lejupsaite</translation>
+        <translation>Lejupsaite</translation>
     </message>
     <message>
         <location filename="../setuppages/setuppagesatsnew.cpp" line="52" />
